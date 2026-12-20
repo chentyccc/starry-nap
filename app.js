@@ -4,7 +4,7 @@ function icon(n){return '<svg viewBox="0 0 24 24"><path d="'+ic[n]+'" '+(n=='pla
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)))
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)), pi=Math.PI, sin=Math.sin,cos=Math.cos
 let play=true,loop=true,mesh=false,zoom=1,T=0,BG=0,last=0,W,H,k,ox,oy,autoX=0,autoY=0,px=0,py=0,inside=false,drag=null,reaction=0,kind='',timer,focus='',moving=false
-const opt={},initial={},show={},assets={},layers=["panda","shirt","farSleeve","sleeve","legs","left","right","browL","browR","mouth","fringeL","fringeR","bang","wisp","arm","far","core","shorts","neck","back","face"],names=["熊猫玩偶","白色上衣","画面左袖","画面右袖","星星长裤","画面左眼","画面右眼","画面左眉","画面右眉","嘴巴","左侧发","右侧发","中央刘海","呆毛","近侧手臂","远侧手臂","背心与腰部","短裤与小腿","颈部","后发","脸与耳朵"]
+const opt={},initial={},show={},assets={},layers=["panda","shirt","farSleeve","sleeve","legs","left","right","browL","browR","mouth","fringeL","fringeR","bang","wisp","arm","fore","grip","palm","far","farFore","farGrip","farPalm","core","shorts","neck","back","face"],names=["熊猫玩偶","白色上衣","画面左袖","画面右袖","星星长裤","画面左眼","画面右眼","画面左眉","画面右眉","嘴巴","左侧发","右侧发","中央刘海","呆毛","近侧上臂","近侧前臂","近侧手掌 · 抱姿","近侧放松手","远侧上臂","远侧前臂","远侧手掌 · 抱姿","远侧放松手","上身与腰部","短裤与小腿","颈部","后发","脸与耳朵"]
 const defs=[['姿态',[['lean','身体倾斜',0,-1],['tilt','歪头',0,-1],['turn','脸部朝向',0,-1],['nod','低头',0,-1],['breath','呼吸',.56]]],['表情',[['eye','眼睛开度',1],['smile','笑眼',0],['look','视线左右',0,-1],['lift','眉毛高度',0,-1],['open','嘴巴开度',0],['grin','嘴角',0,-1]]],['动态',[['hair','发梢摆动',.68],['hug','抱紧熊猫',0],['follow','视线跟随',true],['blink','自动眨眼',true]]]]
 function check(p,id,txt,obj){obj[id]=true;p.insertAdjacentHTML('beforeend','<label class="check">'+txt+'<input id="'+id+'" type="checkbox" checked></label>');$(id).onchange=e=>obj[id]=e.target.checked}
 function slider(id,v){$(id).value=v;$(id).dispatchEvent(new Event('input'))}
@@ -17,20 +17,21 @@ for(let [title,list] of defs){
  let el=$(id);el.oninput=()=>{opt[id]=+el.value;el.nextElementSibling.textContent=opt[id].toFixed(2);el.style.setProperty('--v',(opt[id]-min)*100/(1-min)+'%')};slider(id,v)
  }}
 $('layers').className='card'
-const baseIds=new Set(['arm','far','core','shorts','neck','face','back'])
+const baseIds=new Set(['arm','fore','grip','palm','far','farFore','farGrip','farPalm','core','shorts','neck','face','back'])
 const panel=$('layers')
 panel.innerHTML='<div class="row"><h3>服装与玩偶</h3><button id="restoreParts">全部显示</button></div><div class="looks"><button id="noToy">放下熊猫</button><button id="summer">夏装</button><button id="winter">睡衣</button></div>'
 for(const [i,id] of layers.entries()){
  if(id==='left')panel.insertAdjacentHTML('beforeend','<div class="base-title">表情与头发</div>')
  if(!baseIds.has(id))check(panel,id,names[i],show)
 }
-panel.insertAdjacentHTML('beforeend','<div class="base-title">人物底图</div><p class="desc">两只手臂始终保留。上衣开关会同步两只袖子，也可以分别调整袖子。</p>')
+panel.insertAdjacentHTML('beforeend','<div class="base-title">人物底图</div><p class="desc">放下熊猫后，双手会搭在腿上。可分别拖动两只手，松开后自动回位。上衣开关联动双袖。</p>')
 for(const [i,id] of layers.entries()){
  if(!baseIds.has(id))continue
  Object.defineProperty(show,id,{get:()=>true,enumerable:true})
  panel.insertAdjacentHTML('beforeend','<div class="locked">'+names[i]+'<small>底图</small></div>')
 }
 function toyStatus(){
+ clearHands()
  $('noToy').textContent=show.panda?'放下熊猫':'抱起熊猫'
  if(!show.panda){$('hint').textContent='试试拖动双手，或轻点袜尖';$('counter').hidden=true}
  else{$('hint').textContent='摸摸头发，或从空白处拖一颗星星给熊猫';$('counter').hidden=false}
@@ -59,7 +60,7 @@ $('plus').onclick=()=>setZoom(zoom+.2);$('minus').onclick=()=>setZoom(zoom-.2)
 function grid(v){mesh=v;$('mesh').classList.toggle('active',v);$('drag').classList.toggle('active',!v)}
 $('mesh').onclick=()=>grid(!mesh);$('drag').onclick=()=>grid(false)
 const spring={x:0,y:0,vx:0,vy:0}
-$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);restoreParts();drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;reaction=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('tune').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
+$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);restoreParts();lapTime=0;clearHands();drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;reaction=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('tune').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
 function resize(){const d=Math.min(devicePixelRatio,2);for(let c of [C,N,L]){let r=c.getBoundingClientRect();c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}W=C.width;H=C.height}
 new ResizeObserver(resize).observe(S);resize()
 function coords(e){let r=C.getBoundingClientRect();return [(e.clientX-r.x)*W/r.width,(e.clientY-r.y)*H/r.height]}
@@ -90,7 +91,7 @@ const tips={
  tuft:'呆毛 · 轻推会摇摆',lockL:'左侧发 · 轻轻拨开',lockR:'右侧发 · 轻轻拨开',hair:'刘海 · 左右拨动',crown:'头顶 · 来回摸一摸',
  winkL:'左眼 · 轻点眨眼，拖动看向你',winkR:'右眼 · 轻点眨眼，拖动看向你',
  browL:'左眉 · 上下挑眉',browR:'右眉 · 上下挑眉',cheekL:'左脸 · 揉揉脸颊',cheekR:'右脸 · 揉揉脸颊',
- mouth:'嘴角 · 上拉微笑，下拉张嘴',head:'小脸 · 转头或点头',body:'肩膀 · 轻轻侧身',hand:'手臂 · 向上抱紧',panda:'熊猫 · 晃一晃',earL:'熊猫左耳 · 捏一下',earR:'熊猫右耳 · 捏一下',
+ mouth:'嘴角 · 上拉微笑，下拉张嘴',head:'小脸 · 转头或点头',body:'肩膀 · 轻轻侧身',nearHand:'近侧手 · 拖动后松开回位',farHand:'远侧手 · 拖动后松开回位',waist:'腰腹 · 随呼吸轻轻起伏',panda:'熊猫 · 晃一晃',earL:'熊猫左耳 · 捏一下',earR:'熊猫右耳 · 捏一下',
  foot:'袜尖 · 轻轻晃脚',move:'裤子 · 移动整个角色',star:'拖出星星，送给熊猫'
 }
 let shiftX=0,shiftY=0,stars=0,life=0,pet=0,blush=0,guide=false,particles=[],trail=[],hot='',caught=false
@@ -102,9 +103,11 @@ function zone(n,x,y){
  if(n==='fringeR')return 'lockR'
  if(n==='back')return y<315?'crown':x<540?'lockL':'lockR'
  if(n==='bang')return 'hair'
+ n=n.replace(/Cut$/,'').replace(/Ink$/,'')
+ if(cat(n,'core','shirt')&&x<586&&y>922&&y<1040)return 'waist'
  if(cat(n,'shirt','neck','core','farSleeve','sleeve'))return 'body'
- if(n==='far')return y<881?'body':'hand'
- if(n==='arm')return y<951?'body':'hand'
+ if(cat(n,'far','farFore','farPalm','farGrip'))return n==='far'&&y<857?'body':'farHand'
+ if(cat(n,'arm','fore','grip','palm'))return n==='arm'&&y<878?'body':'nearHand'
  if(n==='panda'){
   if(x<234&&y<946)return 'earL'
   if(x>320&&y<870)return 'earR'
@@ -144,7 +147,7 @@ function pointer(e){
   if(focus==='star'){
    px=clamp(((x-ox)/k-530)/260,-1,1);py=clamp(((y-oy)/k-470)/310,-1,1)
    inside=true;trail.push({x,y});if(trail.length>13)trail.shift()
-   caught=show.panda&&cat(pick(x,y),'earL','earR','panda','hand')
+   caught=show.panda&&cat(pick(x,y),'earL','earR','panda','nearHand','farHand')
    $('hint').textContent=caught?'松开，把星星送给熊猫':'拖到熊猫身上再松手'
   }
   return
@@ -156,7 +159,7 @@ function pointer(e){
 C.onpointermove=pointer
 C.onpointerleave=()=>{if(!drag){inside=false;hint('')}}
 C.onpointerdown=e=>{
- if(drag||e.button!==0||!e.isPrimary||!k)return
+ if(drag||hands.size||e.button!==0||!e.isPrimary||!k)return
  let [x,y]=coords(e),part=pick(x,y)||(show.panda?'star':'');if(!part)return
  if(focus!==part)Object.assign(spring,{x:0,y:0,vx:0,vy:0})
  focus=part;hint(part)
@@ -195,10 +198,10 @@ function drawFX(head,torso,toy){
   ctx.closePath();ctx.fill()
  }
  if(guide&&!drag){
-  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[380,1060,'arm'],[228,922,'far'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[328,1300,'legs'],[766,1371,'legs']]
+  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[0,0,'arm'],[0,0,'far'],[448,990,'waist'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[328,1300,'legs'],[766,1371,'legs']]
   for(let [x,y,n] of dots){
-   if(!show[n]&&n!=='legs'||n==='far'&&show.panda)continue
-   const [u,v]=n==='legs'?[x,y]:n==='arm'||n==='far'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
+   if(!show[n]&&n!=='legs'&&n!=='waist'||n==='far'&&show.panda||n==='waist'&&show.panda)continue
+   const [u,v]=n==='legs'?[x,y]:n==='arm'&&!x?rigs.nearHand.pose.mark:n==='far'?rigs.farHand.pose.mark:n==='arm'||n==='waist'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
    ctx.fillStyle='#526bbfbd';ctx.strokeStyle='white';ctx.lineWidth=d*1.6
    ctx.beginPath();ctx.arc(ox+u*k,oy+v*k,(4.5+sin(life*4)*.8)*d,0,pi*2);ctx.fill();ctx.stroke()
   }
@@ -282,7 +285,7 @@ function add(n,img,x,y,w,h,step){
 }
 function mark(n,x,y,w,h,d){let c=document.createElement('canvas');c.width=w*2;c.height=h*2;let q=c.getContext('2d');q.scale(2,2);d(q);add(n,c,x,y,w,h,10)}
 function draw(n,fn,a=1){
- if(a<=.001)return; if(a>.18)picked.unshift(n)
+ if(a<=.001)return; if(a>.18&&n!=='handShade'&&!n.endsWith('Band'))picked.unshift(n)
  let {img,x,y,w,h,uv,pts,indices,tex,mask}=assets[n]
  for(let i=0;i<uv.length;i+=2){let [u,v]=fn(x+uv[i]*w,y+uv[i+1]*h);pts[i]=(ox+k*u)*2/W-1;pts[i+1]=1-(oy+k*v)*2/H}
  if(gl){
@@ -298,6 +301,90 @@ function draw(n,fn,a=1){
  ctx.beginPath();ctx.strokeStyle=n=='bang'||(n=='arm'||n=='panda')&&focus=='panda'?'#c04972b0':'#3e669084';ctx.lineWidth=Math.max(.55,k)
  for(let i=0;i<indices.length;i+=3){let p=indices[i],q=indices[i+1],r=indices[i+2];if(mask[p*4+3]<65)continue;ctx.moveTo((1+pts[2*p])*W/2,(1-pts[2*p+1])*H/2);for(let t of [q,r,p])ctx.lineTo((1+pts[2*t])*W/2,(1-pts[2*t+1])*H/2)}ctx.stroke()}
 }
+// Bind pose coordinates in the original 1086 × 1448 artwork.
+const rigs = {
+ farHand:{socket:[467,805],start:[484,803],hinge:[392,951],wrist:[267,935],lap:[315,1121],upper:193,lower:164,angle:-.30,ids:['far','farFore','farGrip','farPalm','farSleeve']},
+ nearHand:{socket:[607,805],start:[607,805],hinge:[491,1040],wrist:[315,1080],lap:[433,1176],upper:Math.hypot(116,235),lower:Math.hypot(176,40),angle:-.22,ids:['arm','fore','grip','palm','sleeve']}
+}
+const hands=new Map()
+let lapTime=0
+for(const rig of Object.values(rigs)){rig.dx=rig.dy=0}
+function clearHands(){
+ hands.clear()
+ for(const rig of Object.values(rigs))rig.dx=rig.dy=0
+}
+function handDown(e){
+ if(drag||e.button!==0)return
+ const [x,y]=coords(e),id=pick(x,y)
+ if(!rigs[id])return
+ e.stopImmediatePropagation()
+ if([...hands.values()].some(h=>h.id===id))return
+ C.setPointerCapture(e.pointerId)
+ hands.set(e.pointerId,{id,x,y,k,dx:0,dy:0})
+ C.style.cursor='grabbing';hint(id)
+}
+function handMove(e){
+ const h=hands.get(e.pointerId)
+ if(!h)return
+ e.stopImmediatePropagation()
+ const [x,y]=coords(e)
+ h.dx=(x-h.x)/h.k;h.dy=(y-h.y)/h.k
+}
+function handUp(e){
+ if(!hands.delete(e.pointerId))return
+ e.stopImmediatePropagation()
+ if(!hands.size){C.style.cursor='grab';hint('')}
+}
+C.addEventListener('pointerdown',handDown,true)
+C.addEventListener('pointermove',handMove,true)
+for(const name of ['pointerup','pointercancel','lostpointercapture'])C.addEventListener(name,handUp,true)
+window.addEventListener('blur',clearHands)
+function bone(from,to,start,end){
+ const ax=to[0]-from[0],ay=to[1]-from[1],bx=end[0]-start[0],by=end[1]-start[1]
+ const len=Math.hypot(ax,ay),L=Math.hypot(bx,by)
+ return (x,y)=>{
+  x-=from[0];y-=from[1]
+  const u=(x*ax+y*ay)/(len*len),v=(y*ax-x*ay)/(len*L)
+  return [start[0]+u*bx-v*by,start[1]+u*by+v*bx]
+ }
+}
+function solveArm(id,torso,lap,hx,hy,dt){
+ const r=rigs[id],far=id==='farHand'
+ const input=[...hands.values()].find(h=>h.id===id)
+ const approach=1-Math.exp(-dt*(input?25:13))
+ const mix=(x,y,w)=>x+(y-x)*w
+ for(const axis of ['dx','dy']){
+  const v=input?.[axis]||0
+  const limit=axis==='dx'?(far?113:162):(far?155:186)
+  r[axis]=mix(r[axis],limit*Math.tanh(v/limit),approach)
+ }
+ const S=torso(...r.socket)
+ const home=torso(r.wrist[0]+hx,r.wrist[1]+hy)
+ const tx=mix(home[0],r.lap[0],lap)+r.dx
+ const ty=mix(home[1],r.lap[1],lap)+r.dy
+ const a=r.upper,b=r.lower
+ const direction=clamp(Math.atan2(Math.max(34,ty-S[1]),Math.min(-28,tx-S[0])),far?1.85:1.65,far?2.86:2.91)
+ const len=clamp(Math.hypot(tx-S[0],ty-S[1]),Math.sqrt(a*a+b*b+2*a*b*Math.cos(2.17)),a+b-4)
+ // The same elbow branch is used throughout the motion. No bone scales with pointer distance.
+ const bend=Math.acos(clamp((a*a+len*len-b*b)/(2*a*len),-1,1))
+ const theta=clamp(direction-bend,far?1.73:1.36,far?2.51:2.55)
+ const elbow=[S[0]+a*cos(theta),S[1]+a*sin(theta)]
+ const phi=theta+Math.acos(clamp((len*len-a*a-b*b)/(2*a*b),-1,1))
+ const wrist=[elbow[0]+b*cos(phi),elbow[1]+b*sin(phi)]
+ const rot=mix(0,r.angle,lap)+clamp((phi-mix(far?3.48:2.92,far?2.33:2.55,lap))*.54,-.38,.38)
+ const hand=(x,y)=>[wrist[0]+(x-r.wrist[0])*cos(rot)-(y-r.wrist[1])*sin(rot),wrist[1]+(x-r.wrist[0])*sin(rot)+(y-r.wrist[1])*cos(rot)]
+ r.pose={S,elbow,wrist,mark:hand(r.wrist[0]-50,r.wrist[1])}
+ const [up,fore,grip,palm,sleeve]=r.ids
+ const upper=bone(r.start,r.hinge,S,elbow),lower=bone(r.hinge,r.wrist,elbow,wrist)
+ let cover=show[sleeve]?'Cut':''
+ const shadow=lap*(1-ease(Math.hypot(r.dx,r.dy),1,62))
+ if(shadow>.01)draw('handShade',(x,y)=>hand(r.wrist[0]+x-134,r.wrist[1]+y-18),shadow)
+ draw(up+'Ink'+cover,upper);draw(fore+'Ink',lower)
+ draw(up+cover,upper);draw(fore,lower)
+ draw(lap>.42?palm:grip,hand)
+ if(show[sleeve])draw(sleeve,upper)
+}
+
 function render(dt){
  if(!W||!H||!assets.inside)return;picked.length=0
  if(play){T+=dt*parseFloat($('speed').value);if(T>=8){if(loop)T%=8;else{T=8;setPlay(false)}}}
@@ -328,10 +415,10 @@ function render(dt){
   s[v]=(s[v]-omega*dv*dt)*decay
  }
  const norm=Math.max(1,Math.hypot(s.x,s.y)),dx=s.x/norm,dy=s.y/norm
- const hair=focus==='hair',tuft=focus==='tuft',panda=cat(focus,'panda','hand'),body=focus==='body',faceGrab=focus==='head'
+ const hair=focus==='hair',tuft=focus==='tuft',panda=focus==='panda',body=focus==='body',faceGrab=focus==='head'
  const cheek=cat(focus,'cheekL','cheekR'),gaze=cat(focus,'winkL','winkR')
  const pull=(...ids)=>ids.includes(focus)?Math.hypot(dx,dy):0
- const snuggle=response('panda','hand')+pull('hand')*.6
+ const snuggle=response('panda')
  const footWave=response('foot','move')*sin(life*17)
  const cheekTouch=pull('cheekL','cheekR')+response('cheekL','cheekR')
  const earTouch=pull('earL','earR')+response('earL','earR')
@@ -339,7 +426,7 @@ function render(dt){
  tilt=clamp(tilt+opt.tilt+.12*autoX+.28*playful+.24*petting+(faceGrab?dx*.46:cheek?dx*.2:0),-1,1)
  turn=clamp(turn+opt.turn+autoX*.47+(faceGrab?dx*.53:0),-1,1)
  nod=clamp(nod+opt.nod+autoY*.23+(faceGrab?dy*.52:0)+.52*petting+.36*snuggle,-1,1)
- hug=clamp(hug+opt.hug+snuggle)
+ hug=show.panda?clamp(hug+opt.hug+snuggle):0
  smile=clamp(smile+opt.smile+playful*.95+petting+.4*cheekTouch)
  blush+=(clamp(cheekTouch+petting+snuggle*.6)-blush)*(1-Math.exp(-dt*6))
  // Fixed lower body. One rigid transform for shirt, neck and shoulder socket.
@@ -348,10 +435,6 @@ function render(dt){
  function torso(x,y){return [537+(x-537)*c0-(y-1178)*s0,1178+(x-537)*s0+(y-1178)*c0+rise]}
  // The toy moves with the forearm. Fade displacement to zero at the shoulder.
  const holdX=clamp(hug*8+(panda?dx*12:0),-12,15),holdY=clamp(-hug*11+(panda?dy*11:0),-15,10)
- function arm(x,y){
-  let w=ease(Math.hypot(x-603,y-785),115,310)*Math.max(1-ease(x,445,580),ease(y,983,1075))
-  return torso(x+holdX*w,y+holdY*w)
- }
  function toy(x,y){
  let l=1-ease(Math.hypot(x-198,y-895),24,90),r=1-ease(Math.hypot(x-367,y-834),26,86)
  let w=l*(focus==='earL'?1:0)+r*(focus==='earR'?1:0)
@@ -374,17 +457,22 @@ function render(dt){
   let w=ease(x,662,841)*ease(y,1244,1310)
   return [x+w*(focus==='foot'?dx*12:0),y+w*((focus==='foot'?dy*19:0)+footWave*15)]
  }
- function cloth(x,y){let [u,v]=torso(x,y),w=1-ease(y,955,1090);return [x+(u-x)*w,y+(v-y)*w]}
- function farArm(x,y){let w=1-ease(x,260,447);return torso(x+holdX*w,y+holdY*w)}
- draw('far',farArm)
- if(show.farSleeve)draw('farSleeve',farArm)
- draw('neck',torso)
- if(!show.shirt)draw('core',cloth)
+ function cloth(x,y){
+  const [u,v]=torso(x,y),w=1-ease(y,932,1017)
+  const area=pulse(y,865,966,991,1032)*(1-ease(x,422,620))
+  const wobble=focus==='waist'?dx*5.8:0
+  const breath=-5.6*b+response('waist')*sin(life*10)*2.2
+  return [x+(u-x)*w+area*(breath+wobble),y+(v-y)*w+area*((focus==='waist'?dy*4:0)-2.5*b)]
+ }
+ lapTime=clamp(lapTime+(show.panda?-1:1)*dt/.48)
+ const lap=ease(lapTime,0,1)
  draw(show.legs?'legs':'shorts',lower)
- if(show.shirt)draw('shirt',cloth)
- if(show.panda)draw('panda',toy)
- draw('arm',arm)
- if(show.sleeve)draw('sleeve',arm)
+ solveArm('farHand',torso,lap,holdX,holdY,dt)
+ draw('neck',torso)
+ draw(show.shirt?'shirt':'core',cloth)
+ if(!show.shirt)draw(show.legs?'legsBand':'shortsBand',lower)
+ if(show.panda)draw('panda',toy,ease(1-lap,.47,.96))
+ solveArm('nearHand',torso,lap,holdX,holdY,dt)
  if(show.back)draw('back',hairfn)
  if(show.face){
   draw('face',(x,y)=>{
@@ -429,7 +517,25 @@ function frame(ms){if(window.captureMode)return;let dt=Math.min(.08,(ms-last)/10
 let exporting=false
 $('save').onclick=()=>{exporting=true;render(0);exporting=false;let out=document.createElement('canvas');out.width=W;out.height=H;let q=out.getContext('2d');q.drawImage(C,0,0);if(mesh)q.drawImage(N,0,0);let a=document.createElement('a');a.download='星眠-'+T.toFixed(2)+'.png';a.href=out.toDataURL();a.click();toast('已导出透明画面')}
 async function start(){
- await Promise.all(Object.entries(art).map(async([n,[x,y,w,h,url]])=>{let im=new Image();im.src=url;await im.decode();add(n,im,x,y,w,h,['legs','shirt','core','shorts','face'].includes(n)?24:['panda','arm','far','sleeve','farSleeve','bang'].includes(n)?16:7)}))
+ await Promise.all(Object.entries(art).map(async([n,[x,y,w,h,url]])=>{let im=new Image();im.src=url;await im.decode();add(n,im,x,y,w,h,['core','shirt'].includes(n)?10:['legs','shorts','face'].includes(n)?24:['panda','arm','far','sleeve','farSleeve','bang'].includes(n)?16:7)}))
+ for(let n of ['arm','armInk','far','farInk','legs','shorts']){
+   let {img,x,y,w,h}=assets[n],c=document.createElement('canvas')
+   c.width=w;c.height=h;let q=c.getContext('2d')
+   if(n==='legs'||n==='shorts'){
+    const torso=assets.core
+    q.drawImage(torso.img,torso.x-x,torso.y-y)
+    q.globalCompositeOperation='source-in';q.drawImage(img,0,0)
+    add(n+'Band',c,x,y,w,h,26)
+   }else{
+    q.drawImage(img,0,0);q.clearRect(0,0,w,(n.startsWith('far')?843:882)-y)
+    add(n+'Cut',c,x,y,w,h,14)
+   }
+ }
+ mark('handShade',0,0,180,80,q=>{
+   q.scale(1,.44);let g=q.createRadialGradient(90,90,0,90,90,90)
+   g.addColorStop(0,'#54344980');g.addColorStop(.58,'#553d5338');g.addColorStop(1,'#49324800')
+   q.fillStyle=g;q.fillRect(0,0,180,180)
+ })
  mark('rose',0,0,130,58,q=>{
    q.scale(1,.446);let g=q.createRadialGradient(65,65,0,65,65,64);g.addColorStop(0,'#fd7586bf');g.addColorStop(1,'#f9768000');q.fillStyle=g;q.fillRect(0,0,130,130)
  })

@@ -18,3 +18,5 @@ main{display:grid;min-height:0;grid-template-columns:minmax(0,1fr) 308px;grid-te
 .locked small{font:12px inherit;background:#eef1f8;padding:2px 8px;border-radius:6px}
 
 .looks{display:flex;gap:6px;margin:12px 0}.looks button{flex:1;padding:0 6px;font-size:13px;color:var(--blue);background:#f0f3ff}.looks button:first-child{flex:1.55}.looks button:hover{background:#dee6ff}
+
+#counter[hidden]{display:none}
