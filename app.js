@@ -4,7 +4,7 @@ function icon(n){return '<svg viewBox="0 0 24 24"><path d="'+ic[n]+'" '+(n=='pla
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)))
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)), pi=Math.PI, sin=Math.sin,cos=Math.cos
 let play=true,loop=true,mesh=false,zoom=1,T=0,BG=0,last=0,W,H,k,ox,oy,autoX=0,autoY=0,px=0,py=0,inside=false,drag=null,reaction=0,kind='',timer,focus='',moving=false
-const opt={},initial={},show={},assets={},layers=['legs','neck','shirt','panda','arm','back','face','left','right','browL','browR','mouth','fringeL','fringeR','bang','wisp'],names=['睡裤与袜子','颈部','上衣','熊猫玩偶','袖子与手臂','后发','脸与耳朵','画面左眼','画面右眼','画面左眉','画面右眉','嘴巴','左侧发','右侧发','中央刘海','呆毛']
+const opt={},initial={},show={},assets={},layers=["panda","shirt","farSleeve","sleeve","legs","left","right","browL","browR","mouth","fringeL","fringeR","bang","wisp","arm","far","core","shorts","neck","back","face"],names=["熊猫玩偶","白色上衣","画面左袖","画面右袖","星星长裤","画面左眼","画面右眼","画面左眉","画面右眉","嘴巴","左侧发","右侧发","中央刘海","呆毛","近侧手臂","远侧手臂","背心与腰部","短裤与小腿","颈部","后发","脸与耳朵"]
 const defs=[['姿态',[['lean','身体倾斜',0,-1],['tilt','歪头',0,-1],['turn','脸部朝向',0,-1],['nod','低头',0,-1],['breath','呼吸',.56]]],['表情',[['eye','眼睛开度',1],['smile','笑眼',0],['look','视线左右',0,-1],['lift','眉毛高度',0,-1],['open','嘴巴开度',0],['grin','嘴角',0,-1]]],['动态',[['hair','发梢摆动',.68],['hug','抱紧熊猫',0],['follow','视线跟随',true],['blink','自动眨眼',true]]]]
 function check(p,id,txt,obj){obj[id]=true;p.insertAdjacentHTML('beforeend','<label class="check">'+txt+'<input id="'+id+'" type="checkbox" checked></label>');$(id).onchange=e=>obj[id]=e.target.checked}
 function slider(id,v){$(id).value=v;$(id).dispatchEvent(new Event('input'))}
@@ -17,22 +17,33 @@ for(let [title,list] of defs){
  let el=$(id);el.oninput=()=>{opt[id]=+el.value;el.nextElementSibling.textContent=opt[id].toFixed(2);el.style.setProperty('--v',(opt[id]-min)*100/(1-min)+'%')};slider(id,v)
  }}
 $('layers').className='card'
-const baseIds=new Set(['legs','neck','shirt','face','back'])
+const baseIds=new Set(['arm','far','core','shorts','neck','face','back'])
 const panel=$('layers')
-panel.innerHTML='<div class="row"><h3>可隐藏部件</h3><button id="restoreParts">全部显示</button></div>'
+panel.innerHTML='<div class="row"><h3>服装与玩偶</h3><button id="restoreParts">全部显示</button></div><div class="looks"><button id="noToy">放下熊猫</button><button id="summer">夏装</button><button id="winter">睡衣</button></div>'
 for(const [i,id] of layers.entries()){
+ if(id==='left')panel.insertAdjacentHTML('beforeend','<div class="base-title">表情与头发</div>')
  if(!baseIds.has(id))check(panel,id,names[i],show)
 }
-panel.insertAdjacentHTML('beforeend','<div class="base-title">固定底层</div><p class="desc">这些部件保持显示，转头或隐藏前景时能看到完整的底图。</p>')
+panel.insertAdjacentHTML('beforeend','<div class="base-title">人物底图</div><p class="desc">两只手臂始终保留。上衣开关会同步两只袖子，也可以分别调整袖子。</p>')
 for(const [i,id] of layers.entries()){
  if(!baseIds.has(id))continue
  Object.defineProperty(show,id,{get:()=>true,enumerable:true})
- panel.insertAdjacentHTML('beforeend','<div class="locked">'+names[i]+'<small>固定</small></div>')
+ panel.insertAdjacentHTML('beforeend','<div class="locked">'+names[i]+'<small>底图</small></div>')
 }
-function restoreParts(){
- for(let n of layers)if(!baseIds.has(n))show[n]=$(n).checked=true
+function toyStatus(){
+ $('noToy').textContent=show.panda?'放下熊猫':'抱起熊猫'
+ if(!show.panda){$('hint').textContent='试试拖动双手，或轻点袜尖';$('counter').hidden=true}
+ else{$('hint').textContent='摸摸头发，或从空白处拖一颗星星给熊猫';$('counter').hidden=false}
 }
+function displayPart(n,on){show[n]=$(n).checked=on;if(n==='panda')toyStatus()}
+function dress(on){for(let n of ['shirt','sleeve','farSleeve','legs'])displayPart(n,on)}
+function restoreParts(){for(let n of layers)if(!baseIds.has(n))displayPart(n,true)}
+$('shirt').addEventListener('change',()=>{for(let n of ['sleeve','farSleeve'])displayPart(n,show.shirt)})
 $('restoreParts').onclick=restoreParts
+$('summer').onclick=()=>dress(false)
+$('winter').onclick=()=>dress(true)
+$('noToy').onclick=()=>displayPart('panda',!show.panda)
+$('panda').addEventListener('change',toyStatus)
 $('parts').onclick=$('tune').onclick=e=>{let b=e.currentTarget.id=='parts';$('layers').hidden=!b;$('controls').hidden=b;$('tune').classList.toggle('active',!b);$('parts').classList.toggle('active',b)}
 function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').style.opacity=1;timer=setTimeout(()=>$('toast').style.opacity=0,1650)}
 function setPlay(p){play=p;$('play').innerHTML=icon(play?'pause':'play')}
@@ -80,18 +91,19 @@ const tips={
  winkL:'左眼 · 轻点眨眼，拖动看向你',winkR:'右眼 · 轻点眨眼，拖动看向你',
  browL:'左眉 · 上下挑眉',browR:'右眉 · 上下挑眉',cheekL:'左脸 · 揉揉脸颊',cheekR:'右脸 · 揉揉脸颊',
  mouth:'嘴角 · 上拉微笑，下拉张嘴',head:'小脸 · 转头或点头',body:'肩膀 · 轻轻侧身',hand:'手臂 · 向上抱紧',panda:'熊猫 · 晃一晃',earL:'熊猫左耳 · 捏一下',earR:'熊猫右耳 · 捏一下',
- foot:'袜尖 · 轻轻晃脚',move:'睡裤 · 移动整个角色',star:'拖出星星，送给熊猫'
+ foot:'袜尖 · 轻轻晃脚',move:'裤子 · 移动整个角色',star:'拖出星星，送给熊猫'
 }
 let shiftX=0,shiftY=0,stars=0,life=0,pet=0,blush=0,guide=false,particles=[],trail=[],hot='',caught=false
 const cat=(v,...names)=>names.includes(v)
 function zone(n,x,y){
- if(n==='legs')return x>675&&y>1252?'foot':'move'
+ if(n==='legs'||n==='shorts')return x>675&&y>1252?'foot':'move'
  if(n==='wisp')return 'tuft'
  if(n==='fringeL')return 'lockL'
  if(n==='fringeR')return 'lockR'
  if(n==='back')return y<315?'crown':x<540?'lockL':'lockR'
  if(n==='bang')return 'hair'
- if(n==='shirt'||n==='neck')return 'body'
+ if(cat(n,'shirt','neck','core','farSleeve','sleeve'))return 'body'
+ if(n==='far')return y<881?'body':'hand'
  if(n==='arm')return y<951?'body':'hand'
  if(n==='panda'){
   if(x<234&&y<946)return 'earL'
@@ -110,7 +122,7 @@ function zone(n,x,y){
 function hint(n){
  if(hot===n)return
  hot=n
- $('hint').textContent=tips[n]||'摸摸头发，或从空白处拖一颗星星给熊猫'
+ $('hint').textContent=tips[n]||(show.panda?'摸摸头发，或从空白处拖一颗星星给熊猫':'试试拖动双手，或轻点袜尖')
 }
 function burst(x,y,count=9){
  for(let i=0;i<count;i++){let a=i*2*pi/count;particles.push({x,y,t:life,vx:cos(a)*78,vy:sin(a)*65-55})}
@@ -139,13 +151,13 @@ function pointer(e){
  }
  px=clamp((x-ox-k*528)/(k*440),-1,1);py=clamp((y-oy-k*495)/(k*550),-1,1);inside=true
  let n=pick(x,y)
- hint(n||'star');C.style.cursor=n==='move'?'move':n?'grab':'crosshair'
+ hint(n||(show.panda?'star':''));C.style.cursor=n==='move'?'move':n?'grab':show.panda?'crosshair':'default'
 }
 C.onpointermove=pointer
 C.onpointerleave=()=>{if(!drag){inside=false;hint('')}}
 C.onpointerdown=e=>{
  if(drag||e.button!==0||!e.isPrimary||!k)return
- let [x,y]=coords(e),part=pick(x,y)||'star'
+ let [x,y]=coords(e),part=pick(x,y)||(show.panda?'star':'');if(!part)return
  if(focus!==part)Object.assign(spring,{x:0,y:0,vx:0,vy:0})
  focus=part;hint(part)
  C.setPointerCapture(e.pointerId)
@@ -183,10 +195,10 @@ function drawFX(head,torso,toy){
   ctx.closePath();ctx.fill()
  }
  if(guide&&!drag){
-  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[380,1060,'arm'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[328,1300,'legs'],[766,1371,'legs']]
+  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[380,1060,'arm'],[228,922,'far'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[328,1300,'legs'],[766,1371,'legs']]
   for(let [x,y,n] of dots){
-   if(!show[n])continue
-   const [u,v]=n==='legs'?[x,y]:n==='arm'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
+   if(!show[n]&&n!=='legs'||n==='far'&&show.panda)continue
+   const [u,v]=n==='legs'?[x,y]:n==='arm'||n==='far'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
    ctx.fillStyle='#526bbfbd';ctx.strokeStyle='white';ctx.lineWidth=d*1.6
    ctx.beginPath();ctx.arc(ox+u*k,oy+v*k,(4.5+sin(life*4)*.8)*d,0,pi*2);ctx.fill();ctx.stroke()
   }
@@ -358,14 +370,21 @@ function render(dt){
   let edge=Math.max(ease(Math.abs(x-540),222,385),1-ease(y,30,175))
   return head(x+edge*(wind+(focus==='crown'?dx*12:0)),y+edge*(wind*.3+(focus==='crown'?dy*8:0)))
  }
- if(show.legs)draw('legs',(x,y)=>{
- let w=ease(x,662,841)*ease(y,1244,1310)
- return [x+w*(focus==='foot'?dx*12:0),y+w*((focus==='foot'?dy*19:0)+footWave*15)]
- })
- if(show.neck)draw('neck',(x,y)=>torso(x,y))
- if(show.shirt)draw('shirt',(x,y)=>{let [u,v]=torso(x,y),w=1-ease(y,1045,1160);return [x+(u-x)*w,y+(v-y)*w]})
+ function lower(x,y){
+  let w=ease(x,662,841)*ease(y,1244,1310)
+  return [x+w*(focus==='foot'?dx*12:0),y+w*((focus==='foot'?dy*19:0)+footWave*15)]
+ }
+ function cloth(x,y){let [u,v]=torso(x,y),w=1-ease(y,955,1090);return [x+(u-x)*w,y+(v-y)*w]}
+ function farArm(x,y){let w=1-ease(x,260,447);return torso(x+holdX*w,y+holdY*w)}
+ draw('far',farArm)
+ if(show.farSleeve)draw('farSleeve',farArm)
+ draw('neck',torso)
+ if(!show.shirt)draw('core',cloth)
+ draw(show.legs?'legs':'shorts',lower)
+ if(show.shirt)draw('shirt',cloth)
  if(show.panda)draw('panda',toy)
- if(show.arm)draw('arm',arm)
+ draw('arm',arm)
+ if(show.sleeve)draw('sleeve',arm)
  if(show.back)draw('back',hairfn)
  if(show.face){
   draw('face',(x,y)=>{
@@ -410,7 +429,7 @@ function frame(ms){if(window.captureMode)return;let dt=Math.min(.08,(ms-last)/10
 let exporting=false
 $('save').onclick=()=>{exporting=true;render(0);exporting=false;let out=document.createElement('canvas');out.width=W;out.height=H;let q=out.getContext('2d');q.drawImage(C,0,0);if(mesh)q.drawImage(N,0,0);let a=document.createElement('a');a.download='星眠-'+T.toFixed(2)+'.png';a.href=out.toDataURL();a.click();toast('已导出透明画面')}
 async function start(){
- await Promise.all(Object.entries(art).map(async([n,[x,y,w,h,url]])=>{let im=new Image();im.src=url;await im.decode();add(n,im,x,y,w,h,['legs','shirt','face'].includes(n)?24:['panda','arm','bang'].includes(n)?16:7)}))
+ await Promise.all(Object.entries(art).map(async([n,[x,y,w,h,url]])=>{let im=new Image();im.src=url;await im.decode();add(n,im,x,y,w,h,['legs','shirt','core','shorts','face'].includes(n)?24:['panda','arm','far','sleeve','farSleeve','bang'].includes(n)?16:7)}))
  mark('rose',0,0,130,58,q=>{
    q.scale(1,.446);let g=q.createRadialGradient(65,65,0,65,65,64);g.addColorStop(0,'#fd7586bf');g.addColorStop(1,'#f9768000');q.fillStyle=g;q.fillRect(0,0,130,130)
  })
