@@ -1,0 +1,408 @@
+const $=id=>document.getElementById(id), C=$('model'), N=$('net'), S=$('stage'),ctx=N.getContext('2d'),L=$('line'),lc=L.getContext('2d')
+const ic={reset:"M4 11a8 8 0 1 1 2 7M4 4v7h7",save:"M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",mesh:"M12 2 2 8v9l10 5 10-5V8L12 2v20M2 8l20 9M2 17 22 8",hand:"M8 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7q0 7-7 7-4 0-6-3l-4-6q-1-3 2-2l3 3",moon:"M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",full:"M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6",home:"M6 5v14M18 5 8 12l10 7Z",repeat:"M4 10V8q0-3 3-3h13l-3-3m3 3-3 3M20 14v2q0 3-3 3H4l3 3m-3-3 3-3",pause:"M7 5h3v14H7zM14 5h3v14h-3z",play:"M7 4v16l13-8z"}
+function icon(n){return '<svg viewBox="0 0 24 24"><path d="'+ic[n]+'" '+(n=='play'||n=='pause'?'fill="currentColor"':'')+'/></svg>'}
+document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)))
+const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)), pi=Math.PI, sin=Math.sin,cos=Math.cos
+let play=true,loop=true,mesh=false,zoom=1,T=0,BG=0,last=0,W,H,k,ox,oy,autoX=0,autoY=0,px=0,py=0,inside=false,drag=null,reaction=0,kind='',timer,focus='',moving=false
+const opt={},initial={},show={},assets={},layers=['legs','neck','shirt','panda','arm','back','face','left','right','browL','browR','mouth','fringeL','fringeR','bang','wisp'],names=['睡裤与袜子','颈部','上衣','熊猫玩偶','袖子与手臂','后发','脸与耳朵','画面左眼','画面右眼','画面左眉','画面右眉','嘴巴','左侧发','右侧发','中央刘海','呆毛']
+const defs=[['姿态',[['lean','身体倾斜',0,-1],['tilt','歪头',0,-1],['turn','脸部朝向',0,-1],['nod','低头',0,-1],['breath','呼吸',.56]]],['表情',[['eye','眼睛开度',1],['smile','笑眼',0],['look','视线左右',0,-1],['lift','眉毛高度',0,-1],['open','嘴巴开度',0],['grin','嘴角',0,-1]]],['动态',[['hair','发梢摆动',.68],['hug','抱紧熊猫',0],['follow','视线跟随',true],['blink','自动眨眼',true]]]]
+function check(p,id,txt,obj){obj[id]=true;p.insertAdjacentHTML('beforeend','<label class="check">'+txt+'<input id="'+id+'" type="checkbox" checked></label>');$(id).onchange=e=>obj[id]=e.target.checked}
+function slider(id,v){$(id).value=v;$(id).dispatchEvent(new Event('input'))}
+for(let [title,list] of defs){
+ let p=document.createElement('div');p.className='card';p.innerHTML='<h3>'+title+'</h3>';$('controls').append(p)
+ for(let [id,txt,v,min=0] of list){
+ initial[id]=v
+ if(v===true){check(p,id,txt,opt);continue}
+ p.insertAdjacentHTML('beforeend','<label>'+txt+'<input id="'+id+'" type="range" min="'+min+'" max="1" step=".01"><span class="num"></span></label>')
+ let el=$(id);el.oninput=()=>{opt[id]=+el.value;el.nextElementSibling.textContent=opt[id].toFixed(2);el.style.setProperty('--v',(opt[id]-min)*100/(1-min)+'%')};slider(id,v)
+ }}
+$('layers').className='card'
+layers.forEach((id,i)=>check($('layers'),id,names[i],show))
+$('layers').insertAdjacentHTML('beforeend','<p class="desc">可以隐藏任意部件，查看遮挡关系。拖动玩偶时，手臂跟随，肩部保持固定。拖动睡裤可移动整个角色，点脚尖可以晃脚。</p>')
+$('parts').onclick=$('tune').onclick=e=>{let b=e.currentTarget.id=='parts';$('layers').hidden=!b;$('controls').hidden=b;$('tune').classList.toggle('active',!b);$('parts').classList.toggle('active',b)}
+function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').style.opacity=1;timer=setTimeout(()=>$('toast').style.opacity=0,1650)}
+function setPlay(p){play=p;$('play').innerHTML=icon(play?'pause':'play')}
+setPlay(true)
+$('play').onclick=()=>{if(T>=8)T=0;setPlay(!play)}
+$('home').onclick=()=>T=0
+$('preset').onchange=()=>{T=0;if($('preset').selectedIndex!=5)for(let id of keyIds)slider(id,initial[id]);setPlay(true)}
+$('repeat').onclick=()=>$('repeat').classList.toggle('active',loop=!loop)
+$('bg').onclick=()=>{BG=(BG+1)%3;S.className='stage '+['','dark','plain'][BG];$('bg').innerHTML=icon('moon')+['日暮','夜空','白纸'][BG]}
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():S.requestFullscreen?.()
+function setZoom(z){zoom=clamp(z,.6,1.8);$('scale').textContent=Math.round(zoom*100)+'%'}
+$('plus').onclick=()=>setZoom(zoom+.2);$('minus').onclick=()=>setZoom(zoom-.2)
+function grid(v){mesh=v;$('mesh').classList.toggle('active',v);$('drag').classList.toggle('active',!v)}
+$('mesh').onclick=()=>grid(!mesh);$('drag').onclick=()=>grid(false)
+const spring={x:0,y:0,vx:0,vy:0}
+$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);for(let n of layers)show[n]=$(n).checked=true;drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;reaction=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('tune').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
+function resize(){const d=Math.min(devicePixelRatio,2);for(let c of [C,N,L]){let r=c.getBoundingClientRect();c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}W=C.width;H=C.height}
+new ResizeObserver(resize).observe(S);resize()
+function coords(e){let r=C.getBoundingClientRect();return [(e.clientX-r.x)*W/r.width,(e.clientY-r.y)*H/r.height]}
+const picked=[]
+// Resolve the pointer against visible, deformed triangles in front-to-back order.
+function pick(X,Y){
+ let sx=X*2/W-1,sy=1-Y*2/H
+ for(let n of picked){
+  let {indices:ix,pts:p,uv,w,h,pixels,x,y}=assets[n]
+  for(let i=0;i<ix.length;i+=3){
+   let a=ix[i]*2,b=ix[i+1]*2,c=ix[i+2]*2
+   let x1=p[b]-p[a],x2=p[c]-p[a],y1=p[b+1]-p[a+1],y2=p[c+1]-p[a+1],dx=sx-p[a],dy=sy-p[a+1]
+   let det=x1*y2-x2*y1
+   if(Math.abs(det)<1e-10)continue
+   let r=(dx*y2-dy*x2)/det,s=(dy*x1-dx*y1)/det
+   if(r<0||s<0||r+s>1)continue
+   let u=Math.floor((uv[a]*(1-r-s)+uv[b]*r+uv[c]*s)*w)
+   let v=Math.floor((uv[a+1]*(1-r-s)+uv[b+1]*r+uv[c+1]*s)*h)
+   if(pixels[v*w+u]>72&&n!=='rose'&&n!=='shut'){
+    return zone(n,x+u,y+v)
+   }
+   break
+  }
+ }
+ return ''
+}
+const tips={
+ tuft:'呆毛 · 轻推会摇摆',lockL:'左侧发 · 轻轻拨开',lockR:'右侧发 · 轻轻拨开',hair:'刘海 · 左右拨动',crown:'头顶 · 来回摸一摸',
+ winkL:'左眼 · 轻点眨眼，拖动看向你',winkR:'右眼 · 轻点眨眼，拖动看向你',
+ browL:'左眉 · 上下挑眉',browR:'右眉 · 上下挑眉',cheekL:'左脸 · 揉揉脸颊',cheekR:'右脸 · 揉揉脸颊',
+ mouth:'嘴角 · 上拉微笑，下拉张嘴',head:'小脸 · 转头或点头',body:'肩膀 · 轻轻侧身',hand:'手臂 · 向上抱紧',panda:'熊猫 · 晃一晃',earL:'熊猫左耳 · 捏一下',earR:'熊猫右耳 · 捏一下',
+ foot:'袜尖 · 轻轻晃脚',move:'睡裤 · 移动整个角色',star:'拖出星星，送给熊猫'
+}
+let shiftX=0,shiftY=0,stars=0,life=0,pet=0,blush=0,guide=false,particles=[],trail=[],hot='',caught=false
+const cat=(v,...names)=>names.includes(v)
+function zone(n,x,y){
+ if(n==='legs')return x>675&&y>1252?'foot':'move'
+ if(n==='wisp')return 'tuft'
+ if(n==='fringeL')return 'lockL'
+ if(n==='fringeR')return 'lockR'
+ if(n==='back')return y<315?'crown':x<540?'lockL':'lockR'
+ if(n==='bang')return 'hair'
+ if(n==='shirt'||n==='neck')return 'body'
+ if(n==='arm')return y<951?'body':'hand'
+ if(n==='panda'){
+  if(x<266&&y<911)return 'earL'
+  if(x>377&&y<825)return 'earR'
+  return 'panda'
+ }
+ if(n==='left'||n==='right')return n==='left'?'winkL':'winkR'
+ if(n==='browL'||n==='browR')return n
+ if(n==='mouth'||n==='inside')return 'mouth'
+ if(y<439&&y>355&&show.browL&&show.browR)return x<520?'browL':'browR'
+ if(y>=439&&y<536&&show.left&&show.right)return x<525?'winkL':'winkR'
+ if(y>525&&y<612&&(x<479||x>563))return x<525?'cheekL':'cheekR'
+ if(y>=584&&y<=654&&x>452&&x<586)return 'mouth'
+ return 'head'
+}
+function hint(n){
+ if(hot===n)return
+ hot=n
+ $('hint').textContent=tips[n]||'摸摸头发，或从空白处拖一颗星星给熊猫'
+}
+function burst(x,y,count=9){
+ for(let i=0;i<count;i++){let a=i*2*pi/count;particles.push({x,y,t:life,vx:cos(a)*78,vy:sin(a)*65-55})}
+}
+function pointer(e){
+ const [x,y]=coords(e)
+ if(drag){
+  if(e.pointerId!==drag.id)return
+  const dx=(x-drag.x)/k,dy=(y-drag.y)/k
+  drag.path+=Math.hypot(dx-drag.dx,dy-drag.dy)
+  drag.dx=dx;drag.dy=dy;drag.cx=x;drag.cy=y
+  drag.moved ||= Math.hypot(x-drag.x,y-drag.y)>4*W/C.clientWidth
+  if(focus==='move'){
+   shiftX=drag.sx+dx;shiftY=drag.sy+dy
+  }
+  if(cat(focus,'crown','tuft','hair','lockL','lockR')&&drag.path>110){
+   pet=1;drag.path=0;burst(x,y,5)
+  }
+  if(focus==='star'){
+   px=clamp(((x-ox)/k-530)/260,-1,1);py=clamp(((y-oy)/k-470)/310,-1,1)
+   inside=true;trail.push({x,y});if(trail.length>13)trail.shift()
+   caught=cat(pick(x,y),'earL','earR','panda','hand')
+   $('hint').textContent=caught?'松开，把星星送给熊猫':'拖到熊猫身上再松手'
+  }
+  return
+ }
+ px=clamp((x-ox-k*528)/(k*440),-1,1);py=clamp((y-oy-k*495)/(k*550),-1,1);inside=true
+ let n=pick(x,y)
+ hint(n||'star');C.style.cursor=n==='move'?'move':n?'grab':'crosshair'
+}
+C.onpointermove=pointer
+C.onpointerleave=()=>{if(!drag){inside=false;hint('')}}
+C.onpointerdown=e=>{
+ if(drag||e.button!==0||!e.isPrimary||!k)return
+ let [x,y]=coords(e),part=pick(x,y)||'star'
+ if(focus!==part)Object.assign(spring,{x:0,y:0,vx:0,vy:0})
+ focus=part;hint(part)
+ C.setPointerCapture(e.pointerId)
+ drag={x,y,cx:x,cy:y,id:e.pointerId,dx:0,dy:0,sx:shiftX,sy:shiftY,path:0,moved:false}
+ C.style.cursor='grabbing';caught=false;pointer(e)
+}
+function finishDrag(e){
+ if(!drag||e.pointerId!==drag.id)return
+ if(e.type==='pointerup'){
+  pointer(e)
+  if(focus==='star'){
+   burst(drag.cx,drag.cy,caught?17:8)
+   if(caught){
+    $('score').textContent=++stars;kind='panda';reaction=1.8
+    toast(['抱紧这颗星星','再收一颗！','谢谢你，晚安啦'][((stars-1)%3)])
+   }
+  }else if(!drag.moved){
+   kind=focus;reaction=1.8
+   if(cat(kind,'crown','hair','tuft','lockL','lockR'))pet=1
+   if(cat(kind,'hand','panda','earL','earR','foot','move'))burst(drag.cx,drag.cy,6)
+  }
+ }
+ drag=null;inside=false;trail=[];caught=false;hint('');C.style.cursor='grab'
+}
+C.onpointerup=C.onpointercancel=C.onlostpointercapture=finishDrag
+window.addEventListener('blur',()=>{drag=null;inside=false;trail=[];caught=false;hint('')})
+$('guide').onclick=()=>{$('guide').classList.toggle('active',guide=!guide);$('guide').setAttribute('aria-pressed',guide)}
+$('homePos').onclick=()=>{shiftX=0;shiftY=0;setZoom(1)}
+function drawFX(head,torso,toy){
+ const d=W/C.clientWidth
+ ctx.save()
+ function sparkle(x,y,r,color){
+  ctx.fillStyle=color;ctx.beginPath()
+  for(let i=0;i<10;i++){let a=pi*i/5-pi/2,R=i%2?r*.49:r;ctx.lineTo(x+cos(a)*R,y+sin(a)*R)}
+  ctx.closePath();ctx.fill()
+ }
+ if(guide&&!drag){
+  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[380,1060,'arm'],[236,867,'panda'],[433,788,'panda'],[352,930,'panda'],[328,1300,'legs'],[766,1371,'legs']]
+  for(let [x,y,n] of dots){
+   if(!show[n])continue
+   const [u,v]=n==='legs'?[x,y]:n==='arm'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
+   ctx.fillStyle='#526bbfbd';ctx.strokeStyle='white';ctx.lineWidth=d*1.6
+   ctx.beginPath();ctx.arc(ox+u*k,oy+v*k,(4.5+sin(life*4)*.8)*d,0,pi*2);ctx.fill();ctx.stroke()
+  }
+ }
+ particles=particles.filter(p=>life-p.t<.85)
+ for(let p of particles){
+  let t=life-p.t;ctx.globalAlpha=1-t/.85
+  sparkle(p.x+p.vx*d*t,p.y+(p.vy*t+34*t*t)*d,(6-3*t)*d,'#ffaf48')
+ }
+ if(drag&&focus==='star'){
+  for(let [i,p]of trail.entries()){ctx.globalAlpha=(i+1)/trail.length*.6;sparkle(p.x,p.y,(2+i*.65)*d,'#f3a442')}
+  ctx.globalAlpha=1;ctx.shadowColor='#f8a62e';ctx.shadowBlur=15*d
+  sparkle(drag.cx,drag.cy,(caught?23:17)*d,'#ffbf44');sparkle(drag.cx,drag.cy,10*d,'#fff3b6')
+ }
+ ctx.restore()
+}
+
+function seek(e){let r=L.getBoundingClientRect();T=clamp((e.clientX-r.x)/r.width)*8;applyKeys()}
+L.onpointerdown=e=>{L.setPointerCapture(e.pointerId);moving=true;setPlay(false);seek(e)}
+L.onpointermove=e=>{if(moving)seek(e)}
+L.onpointerup=L.onpointercancel=()=>moving=false
+function ease(t,a,b){let v=clamp((t-a)/(b-a));return v*v*(3-2*v)}
+function pulse(t,a,b,c,d){return ease(t,a,b)*(1-ease(t,c,d))}
+function motion(t){
+ let s=$('preset').selectedIndex, wave=sin(t*pi/2),z=sin(t*pi/4),a=pulse(t,.55,2,3.5,5.5),b=pulse(t,1.2,2.3,4,5.2),c=pulse(t,4.5,5.7,6.2,7.9)
+ return [[.06*z,.07*wave,.05*z,0,0,0],[.17*a,.76*a-.25*c,-.22*a,b,.1*b,.1*c],[-.32*b,.35*a,.46*a,b*.93,b,-.12*c],[.06*z,-.2*b,.95*b+.66*c,0,.22*a,.05*z],[-.48*a+.19*c,-.41*b,.2*c,.45*c,.12*b,.91*a-.56*c],[0,0,0,0,0,0]][s]}
+
+const keys=[]
+try{let saved=JSON.parse(localStorage.getItem('starryNap-v1')||'[]');if(Array.isArray(saved))keys.push(...saved)}catch{}
+function persist(){try{localStorage.setItem('starryNap-v1',JSON.stringify(keys))}catch{}}
+
+const keyIds=Object.keys(initial).filter(n=>initial[n]!==true)
+function applyKeys(){
+ if(!keys.length||$('preset').selectedIndex!==5)return
+ let a=keys.filter(f=>f.at<=T).pop()||keys[0],b=keys.find(f=>f.at>T)||a,t=a===b?0:ease(T,a.at,b.at)
+ for(let id of keyIds){let v=a[id]*(1-t)+b[id]*t;if(Math.abs(v-opt[id])>=.005)slider(id,v)}
+}
+$('addkey').onclick=()=>{
+ setPlay(false)
+ let at=Math.round(T*100)/100
+ let i=keys.findIndex(f=>Math.abs(f.at-at)<.04)
+ if(i>=0)keys.splice(i,1)
+ keys.push({at,...opt});keys.sort((a,b)=>a.at-b.at);persist()
+ $('preset').selectedIndex=5
+ toast('已记录 '+at.toFixed(2)+' 秒 · 共 '+keys.length+' 帧')
+}
+$('clear').onclick=()=>{keys.length=0;persist();$('preset').selectedIndex=0;toast('已清空自定义动作')}
+function pathValue(t,j){
+ if($('preset').selectedIndex!==5)return motion(t)[j]+sin(t*pi/2+j)*.31
+ if(!keys.length)return 0
+ let a=keys.filter(f=>f.at<=t).pop()||keys[0],b=keys.find(f=>f.at>t)||a,f=a===b?0:ease(t,a.at,b.at),id=['lean','tilt','nod'][j]
+ return a[id]*(1-f)+b[id]*f
+}
+function timeline(){
+ let w=L.width,h=L.height;lc.clearRect(0,0,w,h);lc.fillStyle='#f4f6fb';lc.fillRect(0,h*.13,w,h*.56)
+ lc.font=(h*.18)+'px monospace';for(let i=0;i<=8;i++){lc.fillStyle='#dce2ee';lc.fillRect(i*w/8,h*.1,1,h*.62);lc.fillStyle='#7b87a4';lc.fillText(i+'s',clamp(i*w/8-5,0,w-h*.25),h*.95)}
+ for(let j=0;j<3;j++){lc.strokeStyle=['#7188bf','#cc92a0','#d6ae65'][j];lc.lineWidth=h*.023;lc.beginPath();for(let i=0;i<=128;i++){let t=i/16;lc.lineTo(w*i/128,h*(.32+j*.095-pathValue(t,j)*.21))}lc.stroke()}
+ if($('preset').selectedIndex==5){lc.fillStyle='#c24e72';for(let f of keys){lc.save();lc.translate(f.at*w/8,h*.45);lc.rotate(pi/4);lc.fillRect(-h*.06,-h*.06,h*.12,h*.12);lc.restore()}}
+ lc.fillStyle='#354976';lc.fillRect(w*T/8-1,h*.05,2,h*.68);lc.beginPath();lc.arc(w*T/8,h*.12,h*.065,0,pi*2);lc.fill()
+ $('clock').textContent=T.toFixed(2)+' / 8s'
+}
+let gl=C.getContext('webgl',{antialias:true,alpha:true,preserveDrawingBuffer:true}),fb=gl?null:C.getContext('2d'),alpha,buf,uvBuf,idx
+if(gl){
+ const program=gl.createProgram()
+ function shader(t,str){let s=gl.createShader(t);gl.shaderSource(s,str);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s)}
+ shader(gl.VERTEX_SHADER,'attribute vec2 p,uv;varying vec2 q;void main(){q=uv;gl_Position=vec4(p,0.,1.);}')
+ shader(gl.FRAGMENT_SHADER,'precision mediump float;uniform sampler2D tex;uniform float a;varying vec2 q;void main(){gl_FragColor=texture2D(tex,q)*a;}')
+ gl.linkProgram(program);gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+ alpha=gl.getUniformLocation(program,'a')
+ const attrib=n=>{let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);let i=gl.getAttribLocation(program,n);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,2,gl.FLOAT,false,0,0);return b}
+ buf=attrib('p');uvBuf=attrib('uv');idx=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,idx)
+}
+function add(n,img,x,y,w,h,step){
+ let nx=Math.ceil(w/step),ny=Math.ceil(h/step),v=[],el=[],tex,mask
+ for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
+ v.push(i/nx,j/ny)
+ if(i<nx&&j<ny){let a=j*(nx+1)+i,b=a+nx+1;el.push(a,a+1,b,b,b+1,a+1)}}
+ if(gl){tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);for(let t of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,t,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)}
+ let c=document.createElement('canvas');c.width=nx+1;c.height=ny+1;let cc=c.getContext('2d');cc.drawImage(img,0,0,c.width,c.height);mask=cc.getImageData(0,0,c.width,c.height).data
+ c.width=w;c.height=h;cc.drawImage(img,0,0);let pixels=cc.getImageData(0,0,w,h).data.filter((v,i)=>i%4===3);assets[n]={pixels,img,x,y,w,h,uv:new Float32Array(v),pts:new Float32Array(v.length),indices:new Uint16Array(el),tex,mask}
+}
+function mark(n,x,y,w,h,d){let c=document.createElement('canvas');c.width=w*2;c.height=h*2;let q=c.getContext('2d');q.scale(2,2);d(q);add(n,c,x,y,w,h,10)}
+function draw(n,fn,a=1){
+ if(a<=.001)return; if(a>.18)picked.unshift(n)
+ let {img,x,y,w,h,uv,pts,indices,tex,mask}=assets[n]
+ for(let i=0;i<uv.length;i+=2){let [u,v]=fn(x+uv[i]*w,y+uv[i+1]*h);pts[i]=(ox+k*u)*2/W-1;pts[i+1]=1-(oy+k*v)*2/H}
+ if(gl){
+ gl.uniform1f(alpha,a);gl.bindTexture(gl.TEXTURE_2D,tex)
+ gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,pts,gl.DYNAMIC_DRAW)
+ gl.bindBuffer(gl.ARRAY_BUFFER,uvBuf);gl.bufferData(gl.ARRAY_BUFFER,uv,gl.STREAM_DRAW)
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STREAM_DRAW);gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0)
+ }else{
+ let [u,v]=fn(x+w/2,y+h/2),[xx,xy]=fn(x+w/2+20,y+h/2),[yx,yy]=fn(x+w/2,y+h/2+20)
+ fb.save();fb.globalAlpha=a;fb.setTransform(k*(xx-u)/20,k*(xy-v)/20,k*(yx-u)/20,k*(yy-v)/20,ox+k*u,oy+k*v);fb.drawImage(img,-w/2,-h/2,w,h);fb.restore()
+ }
+ if(mesh){
+ ctx.beginPath();ctx.strokeStyle=n=='bang'||(n=='arm'||n=='panda')&&focus=='panda'?'#c04972b0':'#3e669084';ctx.lineWidth=Math.max(.55,k)
+ for(let i=0;i<indices.length;i+=3){let p=indices[i],q=indices[i+1],r=indices[i+2];if(mask[p*4+3]<65)continue;ctx.moveTo((1+pts[2*p])*W/2,(1-pts[2*p+1])*H/2);for(let t of [q,r,p])ctx.lineTo((1+pts[2*t])*W/2,(1-pts[2*t+1])*H/2)}ctx.stroke()}
+}
+function render(dt){
+ if(!W||!H||!assets.inside)return;picked.length=0
+ if(play){T+=dt*parseFloat($('speed').value);if(T>=8){if(loop)T%=8;else{T=8;setPlay(false)}}}
+ if(play)applyKeys();if(gl){gl.viewport(0,0,W,H);gl.clear(gl.COLOR_BUFFER_BIT)}else fb.clearRect(0,0,W,H)
+ ctx.clearRect(0,0,W,H)
+ k=Math.min(W/1070,H/1620)*zoom;ox=W*.5-547*k;oy=H*.5-714*k+Math.max(0,zoom-1)*300*k
+ 
+ life+=dt;pet=Math.max(0,pet-dt*.78)
+ const rangeX=Math.max(65,W/k/2-436),rangeY=Math.max(48,H/k/2-690)
+ shiftX=clamp(shiftX,-rangeX,rangeX);shiftY=clamp(shiftY,-rangeY,rangeY)
+ ox+=shiftX*k;oy+=shiftY*k
+ S.style.setProperty('--ground',((ox+524*k)/W*100)+'%')
+ S.style.setProperty('--bottom',(100-(oy+1416*k)/H*100)+'%')
+ let [lean,tilt,nod,smile,hug,turn]=motion(T)
+ const b=sin(T*pi/2)*opt.breath
+ reaction=Math.max(0,reaction-dt);const tap=sin(reaction*pi/1.8)**2
+ const response=(...ids)=>ids.includes(kind)?tap:0
+ const petting=sin(pi*pet)
+ const playful=response('cheekL','cheekR','panda','hand','head','foot','move','body','earL','earR')
+ autoX+=((inside&&opt.follow?px:0)-autoX)*(1-Math.exp(-dt*6));autoY+=((inside&&opt.follow?py:0)-autoY)*(1-Math.exp(-dt*6))
+ // Saturate the gesture radially before applying a critically damped response.
+ const s=spring,rx=drag?.dx||0,ry=drag?.dy||0
+ const length=Math.hypot(rx,ry),gain=length>0?Math.tanh(length/73)/length:0
+ const omega=drag?28:19,decay=Math.exp(-omega*dt)
+ for(const dir of ['x','y']){
+  let target=(dir==='x'?rx:ry)*gain,delta=s[dir]-target,v='v'+dir,dv=s[v]+omega*delta
+  s[dir]=target+(delta+dv*dt)*decay
+  s[v]=(s[v]-omega*dv*dt)*decay
+ }
+ const norm=Math.max(1,Math.hypot(s.x,s.y)),dx=s.x/norm,dy=s.y/norm
+ const hair=focus==='hair',tuft=focus==='tuft',panda=cat(focus,'panda','hand'),body=focus==='body',faceGrab=focus==='head'
+ const cheek=cat(focus,'cheekL','cheekR'),gaze=cat(focus,'winkL','winkR')
+ const pull=(...ids)=>ids.includes(focus)?Math.hypot(dx,dy):0
+ const snuggle=response('panda','hand')+pull('hand')*.6
+ const footWave=response('foot','move')*sin(life*17)
+ const cheekTouch=pull('cheekL','cheekR')+response('cheekL','cheekR')
+ const earTouch=pull('earL','earR')+response('earL','earR')
+ lean=clamp(lean+opt.lean+.16*response('body')*sin(life*6),-1,1)
+ tilt=clamp(tilt+opt.tilt+.12*autoX+.28*playful+.24*petting+(faceGrab?dx*.46:cheek?dx*.2:0),-1,1)
+ turn=clamp(turn+opt.turn+autoX*.47+(faceGrab?dx*.53:0),-1,1)
+ nod=clamp(nod+opt.nod+autoY*.23+(faceGrab?dy*.52:0)+.52*petting+.36*snuggle,-1,1)
+ hug=clamp(hug+opt.hug+snuggle)
+ smile=clamp(smile+opt.smile+playful*.95+petting+.4*cheekTouch)
+ blush+=(clamp(cheekTouch+petting+snuggle*.6)-blush)*(1-Math.exp(-dt*6))
+ // Fixed lower body. One rigid transform for shirt, neck and shoulder socket.
+ const waist=clamp(.066*lean+(body ? .044 : faceGrab ? .009 : panda ? .006 : 0)*dx,-.084,.084)
+ const c0=cos(waist),s0=sin(waist),rise=clamp(-5*b+(body?dy*7:0)-hug*2,-10,8)
+ function torso(x,y){return [537+(x-537)*c0-(y-1178)*s0,1178+(x-537)*s0+(y-1178)*c0+rise]}
+ // The toy moves with the forearm. Fade displacement to zero at the shoulder.
+ const holdX=clamp(hug*8+(panda?dx*12:0),-12,15),holdY=clamp(-hug*11+(panda?dy*11:0),-15,10)
+ function arm(x,y){
+  let w=ease(Math.hypot(x-603,y-785),115,310)*Math.max(1-ease(x,445,580),ease(y,983,1075))
+  return torso(x+holdX*w,y+holdY*w)
+ }
+ function toy(x,y){
+ let l=1-ease(Math.hypot(x-229,y-863),24,90),r=1-ease(Math.hypot(x-433,y-790),26,86)
+ let w=l*(focus==='earL'?1:0)+r*(focus==='earR'?1:0)
+ let wobble=sin(life*16)*(l*response('earL')+r*response('earR'))
+ let roll=((panda?dx:0)*.051+response('panda')*sin(life*10)*.04)*(1-ease(y,882,1020))
+ return torso(x+holdX-(y-944)*roll+dx*w*12+wobble*9,y+holdY+(x-354)*roll+dy*w*12+Math.abs(wobble)*6)
+ }
+ const ang=clamp(tilt*.118,-.134-waist,.134-waist),ca=cos(ang),sa=sin(ang)
+ function head(x,y){
+  const a=x-558+turn*(1-ease(Math.abs(x-540),35,375))*ease(y,170,480)*12
+  const b=(y-678)*(1-nod*.012)
+  return torso(558+ca*a-sa*b+turn*4,678+sa*a+ca*b+nod*6)
+ }
+ const wind=opt.hair*(sin(T*pi/2-.55)*4+sin(T*pi*1.5)*1.7-tilt*4+tap*6)
+ function hairfn(x,y){
+  let edge=Math.max(ease(Math.abs(x-540),222,385),1-ease(y,30,175))
+  return head(x+edge*(wind+(focus==='crown'?dx*12:0)),y+edge*(wind*.3+(focus==='crown'?dy*8:0)))
+ }
+ if(show.legs)draw('legs',(x,y)=>{
+ let w=ease(x,662,841)*ease(y,1244,1310)
+ return [x+w*(focus==='foot'?dx*12:0),y+w*((focus==='foot'?dy*19:0)+footWave*15)]
+ })
+ if(show.neck)draw('neck',(x,y)=>torso(x,y-28*(1-ease(y,676,717))))
+ if(show.shirt)draw('shirt',(x,y)=>{let [u,v]=torso(x,y),w=1-ease(y,1045,1160);return [x+(u-x)*w,y+(v-y)*w+3*(1-w)]})
+ if(show.panda)draw('panda',toy)
+ if(show.arm)draw('arm',arm)
+ if(show.back)draw('back',hairfn)
+ if(show.face){
+  draw('face',(x,y)=>{
+   let w=cheek?1-ease(Math.hypot(x-(focus==='cheekL'?407:646),y-562),10,108):0
+   return head(x+dx*w*10,y+dy*w*8)
+  })
+  if(blush>.015)for(let x of [431,632])draw('rose',(u,v)=>head(x+u-65,(x<500?542:563)+v-29),blush*.65)
+ }
+ const shut=opt.blink?Math.max(pulse(T,1.53,1.62,1.67,1.81),pulse(T,5.41,5.5,5.56,5.71),pulse(T,5.84,5.91,5.96,6.09)):0
+ let openness=opt.eye*(1-shut)*(1-smile)*(1-($('preset').selectedIndex==3?clamp(nod*1.48):0))
+ for(let [n,cx,cy,slope] of [['left',422,489,-.04],['right',646,511,.34]]){
+ if(!show[n])continue
+ let id=n==='left'?'winkL':'winkR'
+ let lid=openness*(1-ease(response(id),.05,.38))
+ let look=clamp(autoX+opt.look+turn*.35+(gaze?dx*1.2:0),-1,1)
+ draw(n,(x,y)=>{let zone=clamp(1-((x-cx)/54)**4)*clamp(1-((y-cy)/22)**4)
+ let mid=cy+10+slope*(x-cx)
+ return head(x+zone*look*8,mid+(y-mid)*Math.max(.13,lid)+clamp(autoY+(gaze?dy:0),-1,1)*zone*4)},ease(lid,.08,.44))
+ draw('shut',(x,y)=>head(cx+x-60,cy+9+(y-18)*(smile>.46?1:-.63)+slope*(x-60)),1-ease(lid,.08,.44))
+ }
+ for(let id of ['browL','browR'])if(show[id])draw(id,(x,y)=>head(x,y-opt.lift*14-smile*6+3*b+(focus===id?dy*15:0)-response(id)*16))
+ let mouth=clamp(opt.open+playful*.17+response('mouth')*.8+(focus==='mouth'?Math.max(0,dy)*.94:0)+($('preset').selectedIndex==3?nod*.48:0)),grin=clamp(opt.grin+smile+(focus==='mouth'?-dy+dx*.65:0)+earTouch*.45,-1,1)
+ if(show.mouth){
+ if(mouth>.01)draw('inside',(x,y)=>head(x,618+(y-618)*mouth+grin*4-(x-516)**2*.005*grin),clamp(mouth*7))
+ draw('mouth',(x,y)=>head(x,y+grin*(5-(x-516)**2*.011)-mouth*7),1-ease(mouth,.03,.24))
+ }
+ for(let [n,id] of [['fringeL','lockL'],['fringeR','lockR']]){
+  if(show[n])draw(n,(x,y)=>{
+   const w=ease(y,220,580),dir=n==='fringeL'?-1:1
+   return head(x+w*(wind*.75+(focus===id?dx*17:0)+dir*response(id)*9),y+w*((focus===id?dy*11:0)+wind*.4))
+  })
+ }
+ if(show.bang)draw('bang',(x,y)=>{let w=ease(y,204,550);return head(x+w*(clamp(wind+(hair?dx*20:0),-23,23)),y+w*((hair?dy*9:0)+wind*.24))})
+ if(show.wisp)draw('wisp',(x,y)=>{
+  let w=1-ease(x,427,612)
+  return head(x+w*(wind+(tuft?dx*24:0)),y+w*(wind*.65+(tuft?dy*14:0)+sin(life*14)*response('tuft')*9))
+ })
+ if(!exporting)drawFX(head,torso,toy)
+ timeline()
+}
+function frame(ms){if(window.captureMode)return;let dt=Math.min(.08,(ms-last)/1000);last=ms;render(dt);requestAnimationFrame(frame)}
+let exporting=false
+$('save').onclick=()=>{exporting=true;render(0);exporting=false;let out=document.createElement('canvas');out.width=W;out.height=H;let q=out.getContext('2d');q.drawImage(C,0,0);if(mesh)q.drawImage(N,0,0);let a=document.createElement('a');a.download='星眠-'+T.toFixed(2)+'.png';a.href=out.toDataURL();a.click();toast('已导出透明画面')}
+async function start(){
+ await Promise.all(Object.entries(art).map(async([n,[x,y,w,h,url]])=>{let im=new Image();im.src=url;await im.decode();add(n,im,x,y,w,h,['legs','shirt','face'].includes(n)?24:['panda','arm','bang'].includes(n)?16:7)}))
+ mark('rose',0,0,130,58,q=>{
+   q.scale(1,.446);let g=q.createRadialGradient(65,65,0,65,65,64);g.addColorStop(0,'#fd7586bf');g.addColorStop(1,'#f9768000');q.fillStyle=g;q.fillRect(0,0,130,130)
+ })
+ mark('shut',0,0,120,36,q=>{q.fillStyle='#523539';q.beginPath();q.moveTo(5,24);q.quadraticCurveTo(57,-9,113,21);q.quadraticCurveTo(55,1,12,29);q.lineTo(4,28);q.fill()})
+ mark('inside',475,600,82,54,q=>{q.lineWidth=3;q.strokeStyle='#714249';q.fillStyle='#874c54';q.beginPath();q.ellipse(41,21,32,16,.09,0,pi*2);q.fill();q.stroke();q.clip();q.fillStyle='#e38c8a';q.beginPath();q.ellipse(41,37,24,13,0,0,2*pi);q.fill()})
+ $('toast').style.opacity=0;requestAnimationFrame(frame)
+}
+start().catch(e=>{console.error(e);toast('素材加载失败')})
+
