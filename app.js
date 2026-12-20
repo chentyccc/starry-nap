@@ -17,8 +17,22 @@ for(let [title,list] of defs){
  let el=$(id);el.oninput=()=>{opt[id]=+el.value;el.nextElementSibling.textContent=opt[id].toFixed(2);el.style.setProperty('--v',(opt[id]-min)*100/(1-min)+'%')};slider(id,v)
  }}
 $('layers').className='card'
-layers.forEach((id,i)=>check($('layers'),id,names[i],show))
-$('layers').insertAdjacentHTML('beforeend','<p class="desc">可以隐藏任意部件，查看遮挡关系。拖动玩偶时，手臂跟随，肩部保持固定。拖动睡裤可移动整个角色，点脚尖可以晃脚。</p>')
+const baseIds=new Set(['legs','neck','shirt','face','back'])
+const panel=$('layers')
+panel.innerHTML='<div class="row"><h3>可隐藏部件</h3><button id="restoreParts">全部显示</button></div>'
+for(const [i,id] of layers.entries()){
+ if(!baseIds.has(id))check(panel,id,names[i],show)
+}
+panel.insertAdjacentHTML('beforeend','<div class="base-title">固定底层</div><p class="desc">这些部件保持显示，转头或隐藏前景时能看到完整的底图。</p>')
+for(const [i,id] of layers.entries()){
+ if(!baseIds.has(id))continue
+ Object.defineProperty(show,id,{get:()=>true,enumerable:true})
+ panel.insertAdjacentHTML('beforeend','<div class="locked">'+names[i]+'<small>固定</small></div>')
+}
+function restoreParts(){
+ for(let n of layers)if(!baseIds.has(n))show[n]=$(n).checked=true
+}
+$('restoreParts').onclick=restoreParts
 $('parts').onclick=$('tune').onclick=e=>{let b=e.currentTarget.id=='parts';$('layers').hidden=!b;$('controls').hidden=b;$('tune').classList.toggle('active',!b);$('parts').classList.toggle('active',b)}
 function toast(t){clearTimeout(timer);$('toast').textContent=t;$('toast').style.opacity=1;timer=setTimeout(()=>$('toast').style.opacity=0,1650)}
 function setPlay(p){play=p;$('play').innerHTML=icon(play?'pause':'play')}
@@ -34,7 +48,7 @@ $('plus').onclick=()=>setZoom(zoom+.2);$('minus').onclick=()=>setZoom(zoom-.2)
 function grid(v){mesh=v;$('mesh').classList.toggle('active',v);$('drag').classList.toggle('active',!v)}
 $('mesh').onclick=()=>grid(!mesh);$('drag').onclick=()=>grid(false)
 const spring={x:0,y:0,vx:0,vy:0}
-$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);for(let n of layers)show[n]=$(n).checked=true;drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;reaction=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('tune').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
+$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);restoreParts();drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;reaction=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('tune').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
 function resize(){const d=Math.min(devicePixelRatio,2);for(let c of [C,N,L]){let r=c.getBoundingClientRect();c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}W=C.width;H=C.height}
 new ResizeObserver(resize).observe(S);resize()
 function coords(e){let r=C.getBoundingClientRect();return [(e.clientX-r.x)*W/r.width,(e.clientY-r.y)*H/r.height]}
@@ -80,8 +94,8 @@ function zone(n,x,y){
  if(n==='shirt'||n==='neck')return 'body'
  if(n==='arm')return y<951?'body':'hand'
  if(n==='panda'){
-  if(x<266&&y<911)return 'earL'
-  if(x>377&&y<825)return 'earR'
+  if(x<234&&y<946)return 'earL'
+  if(x>320&&y<870)return 'earR'
   return 'panda'
  }
  if(n==='left'||n==='right')return n==='left'?'winkL':'winkR'
@@ -118,7 +132,7 @@ function pointer(e){
   if(focus==='star'){
    px=clamp(((x-ox)/k-530)/260,-1,1);py=clamp(((y-oy)/k-470)/310,-1,1)
    inside=true;trail.push({x,y});if(trail.length>13)trail.shift()
-   caught=cat(pick(x,y),'earL','earR','panda','hand')
+   caught=show.panda&&cat(pick(x,y),'earL','earR','panda','hand')
    $('hint').textContent=caught?'松开，把星星送给熊猫':'拖到熊猫身上再松手'
   }
   return
@@ -169,7 +183,7 @@ function drawFX(head,torso,toy){
   ctx.closePath();ctx.fill()
  }
  if(guide&&!drag){
-  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[380,1060,'arm'],[236,867,'panda'],[433,788,'panda'],[352,930,'panda'],[328,1300,'legs'],[766,1371,'legs']]
+  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[380,1060,'arm'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[328,1300,'legs'],[766,1371,'legs']]
   for(let [x,y,n] of dots){
    if(!show[n])continue
    const [u,v]=n==='legs'?[x,y]:n==='arm'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
@@ -327,11 +341,11 @@ function render(dt){
   return torso(x+holdX*w,y+holdY*w)
  }
  function toy(x,y){
- let l=1-ease(Math.hypot(x-229,y-863),24,90),r=1-ease(Math.hypot(x-433,y-790),26,86)
+ let l=1-ease(Math.hypot(x-198,y-895),24,90),r=1-ease(Math.hypot(x-367,y-834),26,86)
  let w=l*(focus==='earL'?1:0)+r*(focus==='earR'?1:0)
  let wobble=sin(life*16)*(l*response('earL')+r*response('earR'))
- let roll=((panda?dx:0)*.051+response('panda')*sin(life*10)*.04)*(1-ease(y,882,1020))
- return torso(x+holdX-(y-944)*roll+dx*w*12+wobble*9,y+holdY+(x-354)*roll+dy*w*12+Math.abs(wobble)*6)
+ let roll=((panda?dx:0)*.038+response('panda')*sin(life*10)*.04)*(1-ease(y,882,1020))
+ return torso(x+holdX-(y-944)*roll+dx*w*12+wobble*9,y+holdY+(x-304)*roll+dy*w*12+Math.abs(wobble)*6)
  }
  const ang=clamp(tilt*.118,-.134-waist,.134-waist),ca=cos(ang),sa=sin(ang)
  function head(x,y){
@@ -348,8 +362,8 @@ function render(dt){
  let w=ease(x,662,841)*ease(y,1244,1310)
  return [x+w*(focus==='foot'?dx*12:0),y+w*((focus==='foot'?dy*19:0)+footWave*15)]
  })
- if(show.neck)draw('neck',(x,y)=>torso(x,y-28*(1-ease(y,676,717))))
- if(show.shirt)draw('shirt',(x,y)=>{let [u,v]=torso(x,y),w=1-ease(y,1045,1160);return [x+(u-x)*w,y+(v-y)*w+3*(1-w)]})
+ if(show.neck)draw('neck',(x,y)=>torso(x,y))
+ if(show.shirt)draw('shirt',(x,y)=>{let [u,v]=torso(x,y),w=1-ease(y,1045,1160);return [x+(u-x)*w,y+(v-y)*w]})
  if(show.panda)draw('panda',toy)
  if(show.arm)draw('arm',arm)
  if(show.back)draw('back',hairfn)
