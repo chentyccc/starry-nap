@@ -1,11 +1,31 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>星眠 · 熊猫抱抱 · 自在版</title>
-<link rel="stylesheet" href="./style.css?v=6"></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>星眠 · 熊猫抱抱 · 陪伴版</title>
+<link rel="stylesheet" href="./style.css?v=7"></head><body>
 <header><div class="brand"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="14" fill="#34466f" stroke="none"/><path fill="#ffdf98" stroke="none" d="M19 7a13 13 0 1 0 14 16A12 12 0 0 1 19 7"/><path fill="white" stroke="none" d="M28 6l1.7 5.2L35 13l-5.3 1.8L28 20l-1.8-5.2L21 13l5.2-1.8Z"/></svg><h1>星眠</h1><small>STARRY NAP</small><span>熊猫抱抱</span></div><div class="row"><button id="reset" data-i="reset">复位</button><button class="primary" id="save" data-i="save">保存画面</button></div></header>
 <main><section class="stage" id="stage"><div class="deco"><svg viewBox="0 0 1000 720" preserveAspectRatio="xMidYMid slice"><defs><path id="star" d="M0 -13Q1 -1 10 0Q1 1 0 13Q-1 1 -10 0Q-1 -1 0 -13" fill="#ebbf74"/></defs><g opacity=".66"><use href="#star" x="210" y="186"/><use href="#star" x="798" y="296"/><use href="#star" transform="translate(764 323) scale(.5)"/><use href="#star" transform="translate(159 486) scale(.6)"/><use href="#star" transform="translate(714 106) scale(.6)"/><use href="#star" x="860" y="525"/><use href="#star" transform="translate(235 165) scale(.5)"/></g><g fill="#98aed8" opacity=".48"><circle cx="196" cy="343" r="4"/><circle cx="132" cy="256" r="2"/><circle cx="825" cy="159" r="4"/><circle cx="225" cy="562" r="3"/><circle cx="795" cy="490" r="3"/></g><path fill="#fff" opacity=".27" d="M0 577Q90 490 211 600T510 628T811 589Q890 514 1000 570V720H0"/></svg></div>
 <canvas id="model"></canvas><canvas id="net"></canvas>
 <div class="bar"><div class="tools"><button data-i="hand" class="active" id="drag">互动</button><button data-i="mesh" id="mesh">网格</button><button id="guide" aria-pressed="false">互动点</button></div><div class="tools"><button id="bg" data-i="moon">日暮</button><button id="full" title="全屏" data-i="full"></button></div></div>
-<div class="hint" id="hint">摸摸头发，或从空白处拖一颗星星给熊猫</div><div id="counter" title="送给熊猫的星星"><span>★</span> <b id="score">0</b></div><div class="tools zoom"><button id="minus">−</button><button id="homePos" title="回到画面中央"><span id="scale">100%</span></button><button id="plus">＋</button></div><div id="toast">正在准备角色…</div></section>
-<aside><div class="card"><div class="row"><h2>角色调节</h2><small>06 / PANDA</small></div><div class="tab"><button id="tune" class="active">参数</button><button id="parts">部件</button></div></div>
-<div id="controls"></div><div id="layers" hidden></div></aside>
+<div class="hint" id="hint">试试拖动膝盖，或给熊猫送星星</div><div id="counter" title="送给熊猫的星星"><span>★</span> <b id="score">0</b></div><div class="tools zoom"><button id="minus">−</button><button id="homePos" title="回到画面中央"><span id="scale">100%</span></button><button id="plus">＋</button></div><div id="toast">正在准备角色…</div></section>
+<aside><div class="card"><div class="row"><h2>星眠日记</h2><small>07 / PANDA</small></div><div class="tab"><button id="journalTab" class="active">养成</button><button id="tune">参数</button><button id="parts">部件</button></div></div>
+<section id="journal" class="card" aria-label="养成">
+<div class="bond">
+ <svg class="sky" viewBox="0 0 250 110" preserveAspectRatio="none" aria-hidden="true"><path fill="#fff" opacity=".1" d="M0 93Q42 78 92 100T250 76V110H0Z"/><path fill="#ffdf9c" d="M227 11a11 11 0 1 0 10 15 12 12 0 0 1-10-15Z"/><path fill="#fff7cf" d="M15 17l1 5 4 1-4 1-1 5-1-5-4-1 4-1zM195 30l1 4 4 1-4 1-1 4-1-4-4-1 4-1zM215 50l2 7 6 1-6 2-2 6-2-6-5-2 5-1z"/><g fill="#fff" opacity=".6"><circle cx="60" cy="11" r="1.2"/><circle cx="74" cy="25" r="1.7"/><circle cx="193" cy="17" r="1.4"/><circle cx="236" cy="76" r="1.7"/></g></svg>
+ <div class="pal"><span class="portrait"><img id="friend" alt=""></span><div><span id="rank">初见</span><strong id="level">Lv.1</strong><div id="days"></div></div></div>
+ <div class="bondline"><span>亲密度</span><span id="xp"></span></div><div class="meter"><i id="xpBar"></i></div>
+</div>
+<div class="care-head"><h3>今日陪伴</h3><span id="done"></span></div>
+<div class="care-buttons">
+ <button data-care="feed"><svg viewBox="0 0 36 36"><path d="M20 3a15 15 0 1 0 13 16q-5 1-6-4-7 1-6-5-5-1-1-7Z" fill="#f6c47f" stroke="#9a653d"/><g fill="#956041" stroke="none"><circle cx="12" cy="12" r="2.5"/><circle cx="11" cy="22" r="2"/><circle cx="21" cy="24" r="2.6"/><circle cx="18" cy="17" r="1.7"/><circle cx="27" cy="6" r="1.6"/><circle cx="31" cy="11" r="1"/></g></svg>喂点心</button>
+ <button data-care="play"><svg viewBox="0 0 36 36" stroke="#577ab0"><circle cx="18" cy="18" r="14" fill="#d8eafd"/><path d="M6 25Q16 18 15 5M12 30Q26 23 22 5M20 32Q31 21 28 9" /><path d="M14 14q3 6 10 8" stroke="#7993c0"/></svg>一起玩</button>
+ <button data-care="nap"><svg viewBox="0 0 36 36" stroke="#736598"><path d="M17 4A14 14 0 1 0 32 21Q15 24 17 4Z" fill="#d1c3ec"/><path fill="#fff1a6" d="m26 4 1.7 5.2 5.3 1.4-5 2-1.8 5.1-2.1-5-5.1-1.9 5-1.7Z"/></svg>小睡</button>
+</div>
+<div class="vitals">
+ <div><span>饱腹</span><div class="meter"><i id="feedBar"></i></div><b id="feedVal"></b></div>
+ <div><span>心情</span><div class="meter"><i id="playBar"></i></div><b id="playVal"></b></div>
+ <div><span>精力</span><div class="meter"><i id="napBar"></i></div><b id="napVal"></b></div>
+</div>
+<p id="careNote" role="status"></p>
+<div class="treasure"><span class="awardStar">★</span><div><b>熊猫星星徽章</b><p id="awardDesc">亲密度达到 30 解锁</p></div><button id="wear" hidden></button></div>
+<p class="saveInfo" id="saveInfo">进度自动保存在本机浏览器</p>
+</section><div id="controls" hidden></div><div id="layers" hidden></div></aside>
 <section class="track"><div class="row"><div class="transport"><button id="home" data-i="home" title="回到开头"></button><button id="play" class="primary" title="播放或暂停"></button><time id="clock"></time><button id="addkey" title="在当前时间记录参数">＋<span class="hide">关键帧</span></button><button class="hide" id="clear" title="清空自定义帧">清空</button></div><div class="transport"><select id="preset" aria-label="动作"><option>静静呼吸</option><option>歪头微笑</option><option>抱紧熊猫</option><option>困了点头</option><option>回头看看</option><option>自定义</option></select><select id="speed" aria-label="播放速度"><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option></select><button id="repeat" class="active" title="循环" data-i="repeat"></button></div></div><canvas id="line"></canvas></section></main>
-<script src="./art.js?v=6"></script><script src="./app.js?v=6"></script></body></html>
+<script src="./art.js?v=7"></script><script src="./app.js?v=7"></script></body></html>

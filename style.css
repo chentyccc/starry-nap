@@ -20,3 +20,43 @@ main{display:grid;min-height:0;grid-template-columns:minmax(0,1fr) 308px;grid-te
 .looks{display:flex;gap:6px;margin:12px 0}.looks button{flex:1;padding:0 6px;font-size:13px;color:var(--blue);background:#f0f3ff}.looks button:first-child{flex:1.55}.looks button:hover{background:#dee6ff}
 
 #counter[hidden]{display:none}
+
+#journal{padding:0 18px 16px;border:none}
+aside>.card:first-child{padding-bottom:14px}
+.bond{border-radius:17px;background:linear-gradient(117deg,#3c507f,#6376ae);position:relative;padding:15px 17px 16px;color:white;isolation:isolate;overflow:hidden}
+.bond .sky{position:absolute;inset:0;width:100%;height:100%;stroke:none;z-index:-1}
+.pal,.bondline,.care-head,.treasure,.vitals>div{display:flex;align-items:center}
+.pal{gap:13px;margin-bottom:12px}
+.portrait{width:54px;height:54px;border-radius:50%;background:#fff0d6;display:block;overflow:hidden;box-shadow:0 0 0 3px #ffffff38}
+.portrait img{width:57px;margin:3px 0 0 -2px;transform:rotate(9deg)}
+#rank{font-weight:bold;font-size:16px}
+#level{font:600 12px Consolas,monospace;background:#ffffff21;padding:3px 7px;border-radius:9px;color:#fff0c8;margin-left:8px}
+#days{font-size:12px;color:#e0e8ff;margin-top:5px}
+.bondline,.care-head{justify-content:space-between;font-size:12px;margin-bottom:6px}
+#xp{color:#ffe5a9;font-variant-numeric:tabular-nums}
+.meter{height:7px;border-radius:8px;overflow:hidden;background:#f0f2f8;flex:1}
+.bond .meter{background:#ffffff2e;height:6px}
+.meter i{display:block;height:100%;border-radius:inherit;transition:width .4s ease;background:#ffdd97}
+.care-head{margin:18px 0 10px;color:#8590aa}
+.care-head h3{color:var(--ink);font-size:14px;margin:0}
+.care-buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.care-buttons button{position:relative;flex-direction:column;gap:6px;font-size:13px;padding:11px 0 9px;background:#fff6ea;color:#7e5432;border-radius:15px}
+.care-buttons button:nth-child(2){background:#edf5ff;color:#4a669a}
+.care-buttons button:last-child{background:#f4f0fc;color:#6e5d96}
+.care-buttons svg{width:32px;height:32px;stroke-width:1.65}
+.care-buttons button:hover{transform:translateY(-2px);box-shadow:0 5px 10px #44537d12}
+.care-buttons button:active{transform:scale(.96)}
+.care-buttons .earned:after{position:absolute;right:4px;top:4px;color:#fff;content:"✓";background:#709e88;border-radius:50%;width:15px;font-size:10px;line-height:15px}
+.vitals{margin:15px 2px 12px}
+.vitals>div{font-size:13px;gap:13px;height:29px;color:#596887}
+.vitals b{font:13px Consolas,monospace;text-align:right;width:24px}
+#feedBar{background:#edb46f}#playBar{background:#88aee2}#napBar{background:#b5a1dc}
+#careNote{font-size:12px;line-height:1.7;background:#f5f7fc;color:#596987;padding:9px 12px;border-radius:11px}
+.treasure{margin-top:17px;gap:10px;border-top:1px solid #edf0f5;padding-top:15px}
+.awardStar{color:#e7ac49;background:#fff5dc;border-radius:13px;display:grid;place-content:center;width:39px;height:39px;font-size:24px}
+.treasure b{font-size:13px}
+.treasure p,.saveInfo{font-size:11px;color:#7a87a2;margin-top:3px}
+#wear{margin-left:auto;font-size:12px;border-radius:10px;padding:6px 10px;background:#eaf0ff;color:#485e96}
+.saveInfo{margin-top:18px;text-align:center}
+@media(max-width:820px){#journal{padding:0 16px 20px}.care-buttons button{flex-direction:row}.pal{margin-bottom:7px}.care-buttons svg{width:25px;height:25px}.care-buttons button{font-size:12px;gap:4px}}
+@media(max-width:380px){.care-buttons button{flex-direction:column}}
