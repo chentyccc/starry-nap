@@ -3,7 +3,43 @@ const ic={reset:"M4 11a8 8 0 1 1 2 7M4 4v7h7",save:"M12 3v12m-5-5 5 5 5-5M4 15v5
 function icon(n){return '<svg viewBox="0 0 24 24"><path d="'+ic[n]+'" '+(n=='play'||n=='pause'?'fill="currentColor"':'')+'/></svg>'}
 document.querySelectorAll('[data-i]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.i)))
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(x,b)), pi=Math.PI, sin=Math.sin,cos=Math.cos
-let play=true,loop=true,mesh=false,zoom=1,T=0,BG=0,last=0,W,H,k,ox,oy,autoX=0,autoY=0,px=0,py=0,inside=false,drag=null,reaction=0,kind='',timer,focus='',moving=false
+let play=true,loop=true,mesh=false,zoom=1,T=0,BG=0,last=0,W,H,k,ox,oy,autoX=0,autoY=0,px=0,py=0,inside=false,drag=null,timer,focus='',moving=false
+const behavior=StarryBehavior.create()
+let lastAutoPose=null
+function animatedPose(state,dt){
+ if(state.mode==='auto')return lastAutoPose=StarryBehavior.pose(state)
+ // When a gesture interrupts an action, ease the previous pose out under the new input.
+ if(lastAutoPose&&state.mode!=='idle'){
+  const decay=Math.exp(-dt*19)
+  for(const channel in lastAutoPose)lastAutoPose[channel]*=decay
+  return lastAutoPose
+ }
+ lastAutoPose=null
+ return StarryBehavior.pose(state)
+}
+const activityNames={watch:'四处张望',cuddle:'抱紧熊猫',stretch:'伸个懒腰',sway:'轻哼小曲',doze:'打瞌睡',hungry:'想吃点心'}
+const autonomy=$('autonomy')
+try{autonomy.checked=localStorage.getItem('starryNap.auto')!=='off'}catch{}
+autonomy.onchange=()=>{
+ if(!autonomy.checked)behavior.stopAuto()
+ try{localStorage.setItem('starryNap.auto',autonomy.checked?'on':'off')}catch{}
+}
+function updateBehavior(dt){
+ const enabled=autonomy.checked&&play&&!mesh&&!moving&&!document.hidden&&!$('viewer').open&&!drag&&!hands.size&&
+   $('controls').hidden&&$('preset').selectedIndex===0&&lapTime===(show.panda?0:1)
+ const dragging=drag?.moved||hands.size>1||[...hands.values()].some(h=>h.moved)
+ const {nap,feed,play:joy,calm,wonder,trust}=care
+ const state=behavior.tick(dt,{enabled,dragging,panda:show.panda,nap,feed,play:joy,calm,wonder,trust})
+ const label=state.mode==='auto'?activityNames[state.id]:
+   state.mode==='held'?'正在互动':state.mode==='reply'?'正在回应':state.mode==='care'?namesCare[state.id]:
+   !autonomy.checked?'已关闭':enabled?'静静陪伴':'暂时休息'
+ if($('activity').textContent!==label)$('activity').textContent=label
+ if($('reply').textContent!==state.message){
+  $('reply').textContent=state.message
+  $('reply').hidden=!state.message
+ }
+ return state
+}
 const opt={},initial={},show={},assets={},layers=["panda","shirt","farSleeve","sleeve","legs","left","right","browL","browR","mouth","fringeL","fringeR","bang","wisp","arm","fore","grip","palm","far","farFore","farGrip","farPalm","core","shorts","neck","back","face"],names=["熊猫玩偶","白色上衣","画面左袖","画面右袖","星星长裤","画面左眼","画面右眼","画面左眉","画面右眉","嘴巴","左侧发","右侧发","中央刘海","呆毛","近侧上臂","近侧前臂","近侧手掌 · 抱姿","近侧放松手","远侧上臂","远侧前臂","远侧手掌 · 抱姿","远侧放松手","上身与腰部","短裤与小腿","颈部","后发","脸与耳朵"]
 const defs=[['姿态',[['lean','身体倾斜',0,-1],['tilt','歪头',0,-1],['turn','脸部朝向',0,-1],['nod','低头',0,-1],['breath','呼吸',.56]]],['表情',[['eye','眼睛开度',1],['smile','笑眼',0],['look','视线左右',0,-1],['lift','眉毛高度',0,-1],['open','嘴巴开度',0],['grin','嘴角',0,-1]]],['动态',[['hair','发梢摆动',.68],['hug','抱紧熊猫',0],['follow','视线跟随',true],['blink','自动眨眼',true]]]]
 function check(p,id,txt,obj){obj[id]=true;p.insertAdjacentHTML('beforeend','<label class="check">'+txt+'<input id="'+id+'" type="checkbox" checked></label>');$(id).onchange=e=>obj[id]=e.target.checked}
@@ -32,9 +68,11 @@ for(const [i,id] of layers.entries()){
 }
 function toyStatus(){
  clearHands()
+ behavior.stopAuto()
+ if(['earL','earR','panda','nearHand','farHand'].includes(behavior.state.id))behavior.cancelReply()
  $('noToy').textContent=show.panda?'放下熊猫':'抱起熊猫'
  if(!show.panda){$('hint').textContent='拖动手掌、膝盖或小腿';$('counter').hidden=true}
- else{$('hint').textContent='试试拖动膝盖，或给熊猫送星星';$('counter').hidden=false}
+ else{$('hint').textContent='摸摸头，或给熊猫送星星';$('counter').hidden=false}
 }
 function displayPart(n,on){show[n]=$(n).checked=on;if(n==='panda')toyStatus()}
 function dress(on){for(let n of ['shirt','sleeve','farSleeve','legs'])displayPart(n,on)}
@@ -45,8 +83,9 @@ $('summer').onclick=()=>dress(false)
 $('winter').onclick=()=>dress(true)
 $('noToy').onclick=()=>displayPart('panda',!show.panda)
 $('panda').addEventListener('change',toyStatus)
-const pages={journalTab:'journal',tune:'controls',parts:'layers'}
+const pages={journalTab:'journal',albumTab:'album',tune:'controls',parts:'layers'}
 function page(tab){
+ document.querySelector('aside').scrollTop=0
  for(const [id,area] of Object.entries(pages)){
   $(id).classList.toggle('active',tab===id)
   $(id).setAttribute('aria-pressed',String(tab===id))
@@ -56,27 +95,114 @@ function page(tab){
 for(const n in pages)$(n).onclick=()=>page(n)
 page('journalTab')
 const dailyKey='starryNap.care.1', activities=['feed','play','nap']
+let canSave=true
 const dateTag=ms=>{const t=new Date(ms);return [t.getFullYear(),t.getMonth()+1,t.getDate()].join('-')}
 function readCare(){
  let now=Date.now(),v={feed:64,play:72,nap:58,xp:0,days:0,last:'',at:now,done:[],wear:true}
  try{
   const old=JSON.parse(localStorage.getItem(dailyKey))
-  if(old&&Array.isArray(old.done)&&[...activities,'xp','days','at'].every(n=>Number.isFinite(old[n])))return {...v,...old}
+  if(old&&Array.isArray(old.done)&&[...activities,'xp','days','at'].every(n=>Number.isFinite(old[n])))return StarryMood.restore({...v,...old})
  }catch{}
- return v
+ return StarryMood.restore(v)
 }
-let care=readCare(),action='',actionAt=-10
+let care=readCare()
+const memories=StarryMood.gallery
+const cgURL=id=>window.offlineCG?.[id]||'./cg/'+id+'.webp'
+let currentScene,noticeTimer,moodTimer
+for(const [id,name] of Object.entries(StarryMood.labels)){
+ $('feelings').insertAdjacentHTML('beforeend','<div><span>'+name+'</span><b id="'+id+'Val"></b><div class="meter"><i id="'+id+'Bar"></i></div></div>')
+}
+for(const [index,g] of memories.entries()){
+ const card=document.createElement('button')
+ card.id='memory-'+g.id
+ card.className='memory'
+ card.innerHTML='<span class="cover"><img hidden alt=""><span>✦</span></span><span><b>0'+(index+1)+'　'+g.title+'</b><span class="progress"></span><span class="tip">'+g.tip+'</span></span>'
+ card.onclick=()=>openScene(g)
+ $('memories').append(card)
+}
+function openScene(g){
+ if(!g||!care.album.includes(g.id))return
+ currentScene=g
+ $('newMemory').hidden=true
+ $('sceneArt').src=cgURL(g.id)
+ $('sceneArt').alt=g.title
+ $('sceneTitle').textContent=g.title
+ $('sceneLine').textContent=g.line
+ $('sceneNumber').textContent='星眠回忆　0'+(memories.indexOf(g)+1)+' / 0'+memories.length
+ $('previousScene').disabled=$('nextScene').disabled=care.album.length<2
+ if(!$('viewer').open)$('viewer').showModal()
+}
+function turnScene(step){
+ const list=memories.filter(g=>care.album.includes(g.id))
+ openScene(list[(list.indexOf(currentScene)+step+list.length)%list.length])
+}
+$('previousScene').onclick=()=>turnScene(-1)
+$('nextScene').onclick=()=>turnScene(1)
+$('closeScene').onclick=()=>$('viewer').close()
+$('viewer').onkeydown=e=>{
+ if(e.key==='ArrowLeft')turnScene(-1)
+ if(e.key==='ArrowRight')turnScene(1)
+}
+$('goAlbum').onclick=()=>page('albumTab')
+function paintMemories(){
+ const fresh=StarryMood.unlock(care)
+ $('albumCount').textContent=care.album.length+'/'+memories.length
+ $('galleryTotal').textContent='已收集 '+$('albumCount').textContent
+ $('moodName').textContent=StarryMood.feeling(care)
+ for(const id of Object.keys(StarryMood.labels)){
+  $(id+'Val').textContent=Math.round(care[id])
+  $(id+'Bar').style.width=care[id]+'%'
+ }
+ for(const g of memories){
+  const card=$('memory-'+g.id),image=card.querySelector('img')
+  const unlocked=care.album.includes(g.id)
+  card.disabled=!unlocked
+  image.hidden=!unlocked
+  if(unlocked&&!image.hasAttribute('src'))image.src=cgURL(g.id)
+  card.querySelector('.progress').textContent=unlocked?'已点亮 · 点击回看':
+   Object.entries(g.needs).map(([k,n])=>(StarryMood.labels[k]||'送星')+' '+Math.min(n,Math.round(care[k]))+'/'+n).join('　')
+  card.querySelector('.tip').hidden=unlocked
+ }
+ if(fresh.length){
+  clearTimeout(noticeTimer)
+  const notice=$('newMemory')
+  notice.textContent=fresh.length>1?'✦ 解锁 '+fresh.length+' 张回忆，去图鉴看看 ›':'✦ 新回忆 · '+fresh[0].title+' ›'
+  notice.hidden=false
+  notice.onclick=()=>{notice.hidden=true;if(fresh.length===1)openScene(fresh[0]);else page('albumTab')}
+  noticeTimer=setTimeout(()=>notice.hidden=true,5500)
+ }
+}
+function changeMood(key,now){
+ const message=StarryMood.apply(care,key,now)
+ if(!message)return
+ clearTimeout(timer)
+ $('toast').style.opacity=0
+ $('moodNote').textContent=$('moodFeedback').textContent=message
+ $('moodFeedback').hidden=false
+ clearTimeout(moodTimer)
+ moodTimer=setTimeout(()=>$('moodFeedback').hidden=true,2100)
+}
+function touchMood(id,gesture,e){
+ const key=StarryMood.gesture(id,gesture.moved,e.timeStamp-gesture.downAt>=650,gesture.stroked)
+ if(!key)return
+ const now=Date.now()
+ advanceCare(now)
+ changeMood(key,now)
+ paintCare()
+}
 $('friend').src=art.panda[4]
 const namesCare={feed:'点心',play:'玩耍',nap:'小睡',gift:'送星星'}
 const msgCare={feed:'饼干好香，留一块给你！',play:'再陪我玩一会儿吧！',nap:'打个盹，做个小小的梦。',gift:'收到星星啦！'}
 function advanceCare(now){
  const hours=Math.max(0,now-care.at)/3600000
  for(const [i,key] of activities.entries())care[key]=clamp(care[key]-hours*[3.4,2.4,2.8][i],0,100)
+ for(const key of ['calm','wonder'])care[key]=Math.max(0,care[key]-hours*1.5)
  care.at=now
  const date=dateTag(now)
  if(care.last!==date){care.done=[];care.last=date}
 }
 function paintCare(message,save=true){
+ paintMemories()
  const level=1+Math.floor(care.xp/30),xp=care.xp%30
  $('level').textContent='Lv.'+level
  $('rank').textContent=['初见','小伙伴','好朋友','知心好友','星光挚友'][Math.min(4,level-1)]
@@ -96,7 +222,7 @@ function paintCare(message,save=true){
  $('wear').hidden=level<2
  $('wear').textContent=care.wear?'摘下':'佩戴'
  $('awardDesc').textContent=level>=2?(care.wear?'已佩戴 · 抱起熊猫可见':'已解锁'):'升到 Lv.2 自动佩戴'
- if(save)try{localStorage.setItem(dailyKey,JSON.stringify(care))}catch{$('saveInfo').textContent='浏览器未允许保存，进度仅限本次打开'}
+ if(save)try{localStorage.setItem(dailyKey,JSON.stringify(care))}catch{canSave=false;$('saveInfo').textContent='浏览器未允许保存，进度仅限本次打开'}
 }
 function spendTime(key){
  advanceCare(Date.now())
@@ -104,13 +230,15 @@ function spendTime(key){
  const earn=first?(key==='gift'?5:10):0,level=Math.floor(care.xp/30)
  if(newDay)care.days++
  if(first){care.done.push(key);care.xp+=earn}
- const delta={feed:[28,4,0],play:[-6,24,-9],nap:[-3,2,35],gift:[0,6,0]}[key]
- for(const [i,n]of activities.entries())care[n]=clamp(care[n]+delta[i],0,100)
+ const [food,energy]={feed:[28,0],play:[-6,-9],nap:[-3,35],gift:[0,0]}[key]
+ care.feed=clamp(care.feed+food,0,100)
+ care.nap=clamp(care.nap+energy,0,100)
+ changeMood(key,care.at)
  const upgrade=Math.floor(care.xp/30)>level
- if(key!=='gift'){action=key;actionAt=life}
+ if(key!=='gift')behavior.care(key)
  paintCare(msgCare[key]+(first?' 亲密度 +'+earn:' 今天这项已计分。'))
- if(upgrade)toast(level?'升到 Lv.'+(level+2)+' 了！':'Lv.2 · 解锁熊猫星星徽章')
- else toast(namesCare[key]+(earn?' · 亲密度 +'+earn:' · '+msgCare[key]))
+ if(upgrade)$('moodFeedback').textContent=level?'升到 Lv.'+(level+2)+' 了！':'Lv.2 · 解锁熊猫星星徽章'
+ else if(earn)$('moodFeedback').textContent+='  亲密度+'+earn
  if(upgrade||key==='play')burst(ox+540*k,oy+378*k,upgrade?24:12)
 }
 for(const button of document.querySelectorAll('[data-care]'))button.onclick=()=>spendTime(button.dataset.care)
@@ -118,7 +246,7 @@ $('wear').onclick=()=>{care.wear=!care.wear;paintCare(care.wear?'抱起熊猫，
 function refreshCare(){advanceCare(Date.now());paintCare()}
 refreshCare()
 setInterval(()=>{if(!document.hidden)refreshCare()},60000)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){care=readCare();refreshCare()}})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(canSave)care=readCare();refreshCare()}})
 window.addEventListener('storage',e=>{if(e.key===dailyKey){care=readCare();advanceCare(Date.now());paintCare('',false)}})
 function makeBadge(q){
  q.beginPath()
@@ -130,9 +258,10 @@ function makeBadge(q){
  q.fillStyle='#ffcd66';q.fill();q.fillStyle='#fff6cd';q.beginPath();q.arc(24,23,4,0,pi*2);q.fill()
 }
 function careFX(head){
- const t=life-actionAt
- if(!action||t>2.9)return
- const w=pulse(t,0,.23,2.28,2.9)
+ const {mode,id,time:t,duration}=behavior.state
+ const action=mode==='care'?id:mode==='auto'?({doze:'nap',hungry:'feed'})[id]:null
+ if(!action)return
+ const w=pulse(t,0,.23,duration-.62,duration)
  const [x,y]=head(955,440)
  ctx.save();ctx.globalAlpha=w
  ctx.translate(Math.min(W-121*k,ox+x*k),oy+(y-32*t)*k);ctx.scale(k,k)
@@ -169,7 +298,7 @@ $('plus').onclick=()=>setZoom(zoom+.2);$('minus').onclick=()=>setZoom(zoom-.2)
 function grid(v){mesh=v;$('mesh').classList.toggle('active',v);$('drag').classList.toggle('active',!v)}
 $('mesh').onclick=()=>grid(!mesh);$('drag').onclick=()=>grid(false)
 const spring={x:0,y:0,vx:0,vy:0}
-$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);restoreParts();action='';lapTime=0;clearHands();drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;reaction=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('tune').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
+$('reset').onclick=()=>{for(let id in initial)if(initial[id]===true)opt[id]=$(id).checked=true;else slider(id,initial[id]);restoreParts();behavior.reset();lapTime=0;clearHands();drag=null;shiftX=shiftY=pet=blush=stars=0;particles=[];trail=[];hint('');$('score').textContent=0;setZoom(1);grid(false);T=0;inside=false;autoX=autoY=0;Object.assign(spring,{x:0,y:0,vx:0,vy:0});$('journalTab').click();focus='';$('speed').selectedIndex=1;$('preset').selectedIndex=0;setPlay(true);if(!loop)$('repeat').click();toast('已恢复初始姿势')}
 function resize(){const d=Math.min(devicePixelRatio,2);for(let c of [C,N,L]){let r=c.getBoundingClientRect();c.width=Math.round(r.width*d);c.height=Math.round(r.height*d)}W=C.width;H=C.height}
 new ResizeObserver(resize).observe(S);resize()
 function coords(e){let r=C.getBoundingClientRect();return [(e.clientX-r.x)*W/r.width,(e.clientY-r.y)*H/r.height]}
@@ -213,6 +342,8 @@ function zone(n,x,y){
   return 'move'
  }
  if(n==='wisp')return 'tuft'
+ // The hair roots overlap the crown in the front layers, even when the back is hidden.
+ if(y<232&&cat(n,'fringeL','fringeR','bang'))return 'crown'
  if(n==='fringeL')return 'lockL'
  if(n==='fringeR')return 'lockR'
  if(n==='back')return y<315?'crown':x<540?'lockL':'lockR'
@@ -240,7 +371,7 @@ function zone(n,x,y){
 function hint(n){
  if(hot===n)return
  hot=n
- $('hint').textContent=tips[n]||(show.panda?'试试拖动膝盖，或给熊猫送星星':'拖动手掌、膝盖或小腿')
+ $('hint').textContent=tips[n]||(show.panda?'摸摸头，或给熊猫送星星':'拖动手掌、膝盖或小腿')
 }
 function burst(x,y,count=9){
  for(let i=0;i<count;i++){let a=i*2*pi/count;particles.push({x,y,t:life,vx:cos(a)*78,vy:sin(a)*65-55})}
@@ -257,7 +388,7 @@ function pointer(e){
    shiftX=drag.sx+dx;shiftY=drag.sy+dy
   }
   if(cat(focus,'crown','tuft','hair','lockL','lockR')&&drag.path>110){
-   pet=1;drag.path=0;burst(x,y,5)
+   pet=1;drag.path=0;drag.stroked=true;burst(x,y,5)
   }
   if(focus==='star'){
    px=clamp(((x-ox)/k-530)/260,-1,1);py=clamp(((y-oy)/k-470)/310,-1,1)
@@ -278,9 +409,9 @@ C.onpointerdown=e=>{
  let [x,y]=coords(e),part=pick(x,y)||(show.panda?'star':'');if(!part)return
  if(e.shiftKey&&cat(part,'knee','shin','foot'))part='move'
  if(focus!==part)Object.assign(spring,{x:0,y:0,vx:0,vy:0})
- focus=part;hint(part)
+ focus=part;hint(part);behavior.hold(part)
  C.setPointerCapture(e.pointerId)
- drag={x,y,cx:x,cy:y,id:e.pointerId,dx:0,dy:0,sx:shiftX,sy:shiftY,path:0,moved:false}
+ drag={x,y,cx:x,cy:y,id:e.pointerId,dx:0,dy:0,sx:shiftX,sy:shiftY,path:0,moved:false,downAt:e.timeStamp}
  C.style.cursor='grabbing';caught=false;pointer(e)
 }
 function finishDrag(e){
@@ -290,19 +421,22 @@ function finishDrag(e){
   if(focus==='star'){
    burst(drag.cx,drag.cy,caught?17:8)
    if(caught){
-    $('score').textContent=++stars;kind='panda';reaction=1.8
+    $('score').textContent=++stars;behavior.reply('panda')
     spendTime('gift')
    }
   }else if(!drag.moved){
-   kind=focus;reaction=1.8
-   if(cat(kind,'crown','hair','tuft','lockL','lockR'))pet=1
-   if(cat(kind,'hand','panda','earL','earR','foot','move'))burst(drag.cx,drag.cy,6)
+   behavior.reply(focus)
+   if(cat(focus,'panda','earL','earR','foot','crown'))burst(drag.cx,drag.cy,6)
+  }else if(drag.stroked){
+   behavior.reply('crown')
   }
+  if(focus!=='star')touchMood(focus,drag,e)
  }
+ behavior.release()
  drag=null;inside=false;trail=[];caught=false;hint('');C.style.cursor='grab'
 }
 C.onpointerup=C.onpointercancel=C.onlostpointercapture=finishDrag
-window.addEventListener('blur',()=>{drag=null;inside=false;trail=[];caught=false;hint('')})
+window.addEventListener('blur',()=>{drag=null;inside=false;trail=[];caught=false;hint('');behavior.release();behavior.stopAuto()})
 $('guide').onclick=()=>{$('guide').classList.toggle('active',guide=!guide);$('guide').setAttribute('aria-pressed',guide)}
 $('homePos').onclick=()=>{shiftX=0;shiftY=0;setZoom(1)}
 function drawFX(head,torso,toy,lower){
@@ -315,7 +449,7 @@ function drawFX(head,torso,toy,lower){
   ctx.closePath();ctx.fill()
  }
  if(guide&&!drag){
-  const dots=[[550,45,'wisp'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[0,0,'arm'],[0,0,'far'],[448,990,'waist'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[219,1289,'legs'],[515,1359,'legs'],[530,1266,'legs'],[766,1371,'legs']]
+  const dots=[[550,45,'wisp'],[531,147,'back'],[320,350,'fringeL'],[750,362,'fringeR'],[534,320,'bang'],[421,490,'left'],[647,510,'right'],[427,554,'face'],[627,567,'face'],[518,619,'mouth'],[603,837,'arm'],[0,0,'arm'],[0,0,'far'],[448,990,'waist'],[198,895,'panda'],[367,834,'panda'],[305,946,'panda'],[219,1289,'legs'],[515,1359,'legs'],[530,1266,'legs'],[766,1371,'legs']]
   for(let [x,y,n] of dots){
    if(!show[n]&&n!=='legs'&&n!=='waist'||n==='far'&&show.panda||n==='waist'&&show.panda)continue
    const [u,v]=n==='legs'?lower(x,y):n==='arm'&&!x?rigs.nearHand.pose.mark:n==='far'?rigs.farHand.pose.mark:n==='arm'||n==='waist'?torso(x,y):n==='panda'?toy(x,y):head(x,y)
@@ -428,6 +562,7 @@ let lapTime=0
 for(const rig of Object.values(rigs)){rig.dx=rig.dy=0}
 function clearHands(){
  hands.clear()
+ if(!drag)behavior.release()
  for(const rig of Object.values(rigs))rig.dx=rig.dy=0
 }
 function handDown(e){
@@ -437,7 +572,8 @@ function handDown(e){
  e.stopImmediatePropagation()
  if([...hands.values()].some(h=>h.id===id))return
  C.setPointerCapture(e.pointerId)
- hands.set(e.pointerId,{id,x,y,k,dx:0,dy:0})
+ hands.set(e.pointerId,{id,x,y,k,dx:0,dy:0,moved:false,downAt:e.timeStamp})
+ behavior.hold(id)
  C.style.cursor='grabbing';hint(id)
 }
 function handMove(e){
@@ -446,11 +582,20 @@ function handMove(e){
  e.stopImmediatePropagation()
  const [x,y]=coords(e)
  h.dx=(x-h.x)/h.k;h.dy=(y-h.y)/h.k
+ h.moved ||= Math.hypot(x-h.x,y-h.y)>4*W/C.clientWidth
 }
 function handUp(e){
- if(!hands.delete(e.pointerId))return
+ const h=hands.get(e.pointerId)
+ if(!h)return
+ if(e.type==='pointerup')handMove(e)
+ hands.delete(e.pointerId)
  e.stopImmediatePropagation()
- if(!hands.size){C.style.cursor='grab';hint('')}
+ if(!hands.size){
+  if(e.type==='pointerup')touchMood(h.id,h,e)
+  if(e.type==='pointerup'&&!h.moved){behavior.reply(h.id);burst(h.x,h.y,5)}
+  else behavior.release()
+  C.style.cursor='grab';hint('')
+ }
 }
 C.addEventListener('pointerdown',handDown,true)
 C.addEventListener('pointermove',handMove,true)
@@ -465,13 +610,13 @@ function bone(from,to,start,end){
   return [start[0]+u*bx-v*by,start[1]+u*by+v*bx]
  }
 }
-function solveArm(id,torso,lap,hx,hy,dt,lowerBody){
+function solveArm(id,torso,lap,hx,hy,dt,lowerBody,lift){
  const r=rigs[id],far=id==='farHand'
  const input=[...hands.values()].find(h=>h.id===id)
  const approach=1-Math.exp(-dt*(input?25:13))
  const mix=(x,y,w)=>x+(y-x)*w
  for(const axis of ['dx','dy']){
-  const v=input?.[axis]||0
+  const v=input?input[axis]:lift*(axis==='dy'?-(32+65*lap):-22)
   const limit=axis==='dx'?(far?113:162):(far?155:186)
   r[axis]=mix(r[axis],limit*Math.tanh(v/limit),approach)
  }
@@ -518,16 +663,23 @@ function render(dt){
  S.style.setProperty('--bottom',(100-(oy+1416*k)/H*100)+'%')
  let [lean,tilt,nod,smile,hug,turn]=motion(T)
  const b=sin(T*pi/2)*opt.breath
- reaction=Math.max(0,reaction-dt);const tap=sin(reaction*pi/1.8)**2
+ const state=updateBehavior(dt),pose=animatedPose(state,dt)
+ const kind=state.mode==='reply'||(state.mode==='held'&&state.id!=='star')?state.id:'',t=state.time
+ const tap=kind?pulse(t,0,.18,.65,1.62):0
  const response=(...ids)=>ids.includes(kind)?tap:0
- const petting=sin(pi*pet)
- const careTime=life-actionAt,activeCare=pulse(careTime,0,.32,2.22,2.85)
+ const petting=Math.max(sin(pi*pet),response('crown'))
+ const action=state.mode==='care'?state.id:''
+ const careTime=t,activeCare=pulse(careTime,0,.32,2.22,2.85)
  const snack=action==='feed'?activeCare:0,game=action==='play'?activeCare:0,resting=action==='nap'?activeCare:0
- tilt+=game*.31*sin(careTime*5)+resting*.33
- nod+=resting*.84+snack*.18*sin(careTime*9)
- smile+=game*.74+snack*.39
+ const side=response('cheekR','lockR','earR')-response('cheekL','lockL','earL')
+ lean+=pose.lean-.48*response('panda')+.31*response('move')+.24*side
+ tilt+=pose.tilt+game*.31*sin(careTime*5)+resting*.33+.55*side+.43*response('body')
+ nod+=pose.nod+resting*.84+snack*.18*sin(careTime*9)+response('head')*.64*sin(t*8)-response('tuft')*.45
+ turn+=pose.turn+.68*response('body')+.55*side
+ hug+=pose.hug
+ smile+=pose.smile+game*.74+snack*.39
  
- const playful=response('cheekL','cheekR','panda','hand','head','foot','move','body','earL','earR')
+ const playful=response('cheekL','cheekR','panda','nearHand','foot','earL','earR')+.45*response('head','farHand','knee')
  autoX+=((inside&&opt.follow?px:0)-autoX)*(1-Math.exp(-dt*6));autoY+=((inside&&opt.follow?py:0)-autoY)*(1-Math.exp(-dt*6))
  // Saturate the gesture radially before applying a critically damped response.
  const s=spring,rx=drag?.dx||0,ry=drag?.dy||0
@@ -543,7 +695,7 @@ function render(dt){
  const cheek=cat(focus,'cheekL','cheekR'),gaze=cat(focus,'winkL','winkR')
  const pull=(...ids)=>ids.includes(focus)?Math.hypot(dx,dy):0
  const snuggle=response('panda')
- const footWave=response('foot','move','shin','knee')*sin(life*17)+game*.48*sin(careTime*10)
+ const footWave=pose.foot+response('foot')*sin(t*15)+game*.48*sin(careTime*10)
  const cheekTouch=pull('cheekL','cheekR')+response('cheekL','cheekR')
  const earTouch=pull('earL','earR')+response('earL','earR')
  lean=clamp(lean+opt.lean+.16*response('body')*sin(life*6),-1,1)
@@ -583,21 +735,21 @@ function render(dt){
   const knee=hip*(1-ease(x,245,645)),shin=ease(y,1210,1352)*ease(x,166,388)*(1-ease(x,645,890))
   const foot=ease(x,662,841)*ease(y,1244,1310)
   const drive=focus==='knee'?knee+.26*shin:focus==='shin'?shin+.22*knee:0
-  const xMove=drive*dx*26+foot*(focus==='foot'?dx*12:0)
-  const yMove=drive*dy*(dy>0?10:20)+foot*((focus==='foot'?dy*19:0)+footWave*15)
+  const xMove=drive*dx*26+foot*(focus==='foot'?dx*12:0)-knee*response('knee')*19+shin*response('shin')*16
+  const yMove=drive*dy*(dy>0?10:20)+foot*((focus==='foot'?dy*19:0)+footWave*15)-knee*response('knee')*9-shin*response('shin')*12
   return [x+xMove,y+yMove]
  }
  function cloth(x,y){
   const [u,v]=torso(x,y),w=1-ease(y,932,1017)
   const area=pulse(y,865,966,991,1032)*(1-ease(x,422,620))
   const wobble=focus==='waist'?dx*5.8:0
-  const breath=-5.6*b+response('waist')*sin(life*10)*2.2
+  const breath=-5.6*b-response('waist')*6
   return [x+(u-x)*w+area*(breath+wobble),y+(v-y)*w+area*((focus==='waist'?dy*4:0)-2.5*b)]
  }
  lapTime=clamp(lapTime+(show.panda?-1:1)*dt/.48)
  const lap=ease(lapTime,0,1)
  draw(show.legs?'legs':'shorts',lower)
- solveArm('farHand',torso,lap,holdX,holdY,dt,lower)
+ solveArm('farHand',torso,lap,holdX,holdY,dt,lower,pose.farHand+response('farHand')*(.7-.3*cos(t*12)))
  draw('neck',torso)
  draw(show.shirt?'shirt':'core',cloth)
  if(!show.shirt)draw(show.legs?'legsBand':'shortsBand',lower)
@@ -606,7 +758,7 @@ function render(dt){
   draw('panda',toy,visible)
   if(care.xp>=30&&care.wear)draw('pin',(x,y)=>toy(255+x,839+y),visible)
  }
- solveArm('nearHand',torso,lap,holdX,holdY,dt,lower)
+ solveArm('nearHand',torso,lap,holdX,holdY,dt,lower,pose.nearHand+response('nearHand'))
  if(show.back)draw('back',hairfn)
  if(show.face){
   draw('face',(x,y)=>{
@@ -616,19 +768,19 @@ function render(dt){
   if(blush>.015)for(let x of [431,632])draw('rose',(u,v)=>head(x+u-65,(x<500?542:563)+v-29),blush*.65)
  }
  const shut=opt.blink?Math.max(pulse(T,1.53,1.62,1.67,1.81),pulse(T,5.41,5.5,5.56,5.71),pulse(T,5.84,5.91,5.96,6.09)):0
- let openness=opt.eye*(1-resting)*(1-shut)*(1-smile)*(1-($('preset').selectedIndex==3?clamp(nod*1.48):0))
+ let openness=opt.eye*(1-pose.shut)*(1-resting)*(1-shut)*(1-smile)*(1-($('preset').selectedIndex==3?clamp(nod*1.48):0))
  for(let [n,cx,cy,slope] of [['left',422,489,-.04],['right',646,511,.34]]){
  if(!show[n])continue
  let id=n==='left'?'winkL':'winkR'
  let lid=openness*(1-ease(response(id),.05,.38))
- let look=clamp(autoX+opt.look+turn*.35+(gaze?dx*1.2:0),-1,1)
+ let look=clamp(pose.look+autoX*(1-Math.abs(pose.look))+opt.look+turn*.35+(gaze?dx*1.2:0),-1,1)
  draw(n,(x,y)=>{let zone=clamp(1-((x-cx)/54)**4)*clamp(1-((y-cy)/22)**4)
  let mid=cy+10+slope*(x-cx)
  return head(x+zone*look*8,mid+(y-mid)*Math.max(.13,lid)+clamp(autoY+(gaze?dy:0),-1,1)*zone*4)},ease(lid,.08,.44))
  draw('shut',(x,y)=>head(cx+x-60,cy+9+(y-18)*(smile>.46?1:-.63)+slope*(x-60)),1-ease(lid,.08,.44))
  }
  for(let id of ['browL','browR'])if(show[id])draw(id,(x,y)=>head(x,y-opt.lift*14-smile*6+3*b+(focus===id?dy*15:0)-response(id)*16))
- let mouth=clamp(opt.open+snack*(.18+.17*sin(12*careTime))+game*.36+playful*.17+response('mouth')*.8+(focus==='mouth'?Math.max(0,dy)*.94:0)+($('preset').selectedIndex==3?nod*.48:0)),grin=clamp(opt.grin+smile+(focus==='mouth'?-dy+dx*.65:0)+earTouch*.45,-1,1)
+ let mouth=clamp(opt.open+pose.mouth+snack*(.18+.17*sin(12*careTime))+game*.36+playful*.17+response('mouth')*.8+.4*response('tuft')+(focus==='mouth'?Math.max(0,dy)*.94:0)+($('preset').selectedIndex==3?nod*.48:0)),grin=clamp(opt.grin+smile+(focus==='mouth'?-dy+dx*.65:0)+earTouch*.45,-1,1)
  if(show.mouth){
  if(mouth>.01)draw('inside',(x,y)=>head(x,618+(y-618)*mouth+grin*4-(x-516)**2*.005*grin),clamp(mouth*7))
  draw('mouth',(x,y)=>head(x,y+grin*(5-(x-516)**2*.011)-mouth*7),1-ease(mouth,.03,.24))
@@ -639,7 +791,7 @@ function render(dt){
    return head(x+w*(wind*.75+(focus===id?dx*17:0)+dir*response(id)*9),y+w*((focus===id?dy*11:0)+wind*.4))
   })
  }
- if(show.bang)draw('bang',(x,y)=>{let w=ease(y,204,550);return head(x+w*(clamp(wind+(hair?dx*20:0),-23,23)),y+w*((hair?dy*9:0)+wind*.24))})
+ if(show.bang)draw('bang',(x,y)=>{let w=ease(y,204,550);return head(x+w*(clamp(wind+(hair?dx*20:0)+response('hair')*17,-23,23)),y+w*((hair?dy*9:0)+wind*.24))})
  if(show.wisp)draw('wisp',(x,y)=>{
   let w=1-ease(x,427,612)
   return head(x+w*(wind+(tuft?dx*24:0)),y+w*(wind*.65+(tuft?dy*14:0)+sin(life*14)*response('tuft')*9))
